@@ -4,6 +4,7 @@
 #include "client_session.hpp"
 #include "shell_window.hpp"
 #include "snap_zone.hpp"
+#include "tab_drag_controller.hpp"
 #include "tear_out_preview.hpp"
 #include "theme_origin.hpp"
 #include "theme_scheme.hpp"
@@ -60,28 +61,28 @@ namespace mps::host
 		void noteTabDragDropHandled();
 		[[nodiscard]] bool isTabDragDropHandled() const
 		{
-			return m_dragDropHandled;
+			return m_drag->m_dragDropHandled;
 		}
 		[[nodiscard]] bool isTearOutDetached() const
 		{
-			return m_tearOutDetached;
+			return m_drag->m_tearOutDetached;
 		}
 		[[nodiscard]] bool isTabDragActive() const
 		{
-			return m_dragActive;
+			return m_drag->m_dragActive;
 		}
 		[[nodiscard]] qint64 dragTabId() const
 		{
-			return m_dragTabId;
+			return m_drag->m_dragTabId;
 		}
 		/// Sole-Client tear-out moves the real shell; the Client tab stays visible.
 		[[nodiscard]] bool isDragMoveWholeShell() const
 		{
-			return m_dragMoveWholeShell;
+			return m_drag->m_dragMoveWholeShell;
 		}
 		[[nodiscard]] ShellWindow* dragSourceWindow() const
 		{
-			return m_dragSource;
+			return m_drag->m_dragSource;
 		}
 		[[nodiscard]] bool consumeDragCancelled();
 		[[nodiscard]] bool isDragAutoMerged() const;
@@ -91,7 +92,7 @@ namespace mps::host
 		[[nodiscard]] QRect tearOutPreviewGeometry() const;
 		[[nodiscard]] QPixmap tabDragFacePixmap() const
 		{
-			return m_tabDragFace;
+			return m_drag->m_tabDragFace;
 		}
 		/// Live snap-zone probe for drag release positions (drag-to-top maximize).
 		/// Merging into another shell's strip always wins over snapping — callers
@@ -99,10 +100,7 @@ namespace mps::host
 		[[nodiscard]] snap::Result dragSnapZoneAt(QPoint globalPos) const;
 		/// Ask that the next tearOutTab() create its shell maximized (released in a
 		/// snap zone).
-		void noteTearOutMaximizeNext()
-		{
-			m_tearOutMaximizePending = true;
-		}
+		void noteTearOutMaximizeNext();
 
 		void endTabDrag(bool tearOrMerge);
 		[[nodiscard]] ShellWindow* shellForTab(qint64 tabId) const;
@@ -164,6 +162,8 @@ namespace mps::host
 		bool eventFilter(QObject* watched, QEvent* event) override;
 
 	private:
+		friend class TabDragController;
+
 		void onNewConnection();
 		void bindShell(ShellWindow* shell);
 		void onSessionReady(ClientSession* session);
@@ -183,17 +183,8 @@ namespace mps::host
 		/// tear-out; other shells have no button for that tab, so the flag is
 		/// a no-op for them).
 		void clearAllTabYieldPreviews(bool keepDragTabHidden = false);
-		void pollEscapeCancel();
-		void startGhostSnapBack();
-		void finishGhostSnapBack();
 		void flushCreatesDeferredDuringDrag();
 		void flushPendingDestroyList();
-		void tryCommitMagneticAutoMerge();
-		void startAutoMergeAnimation(ShellWindow* source, ShellWindow* target, qint64 tabId, int insertIndex);
-		void finishAutoMergeAnimation();
-		void requestAbortOleDrag();
-		void showDragDropSink(bool on);
-		[[nodiscard]] bool isDragDropSink(QObject* watched) const;
 		[[nodiscard]] bool shellStillAlive(ShellWindow* shell) const;
 		[[nodiscard]] QString makeTitle(ClientSession* session, int contentIndex) const;
 		[[nodiscard]] QString resolveClientExe(const QString& appName) const;
@@ -257,19 +248,9 @@ namespace mps::host
 		bool m_clientLaunchInFlight = false;
 		QVector<LaunchRequest> m_pendingLaunches;
 
-		TearOutPreview* m_tearOutPreview = nullptr;
-		TabDragGhost* m_tabDragGhost = nullptr;
-		SnapPreview* m_snapPreview = nullptr;
-		/// Next tearOutTab() should create its shell maximized (released in a snap zone).
-		bool m_tearOutMaximizePending = false;
-		QWidget* m_dragDropSink = nullptr;
-		QTimer* m_dragVisualTimer = nullptr;
-		QPropertyAnimation* m_ghostSnapAnim = nullptr;
-		QParallelAnimationGroup* m_autoMergeAnim = nullptr;
-		ShellWindow* m_dragSource = nullptr;
-		QPointer<ShellWindow> m_pendingMergeTarget;
-		QPointer<ShellWindow> m_pendingMergeSource;
-		QPointer<ShellWindow> m_previewTarget;
+		/// Tab-drag orchestration (phase C). Owned explicitly (new in ctor, delete
+		/// in dtor); mutual friend so the transition can share private state.
+		TabDragController* m_drag = nullptr;
 		/// Shells that became empty while a tab drag (or its OLE loop) was still
 		/// running. Windows' DoDragDrop pumps events internally (QueryContinueDrag
 		/// -> processEvents), so a deleteLater queued mid-drag executes inside the
@@ -279,28 +260,6 @@ namespace mps::host
 		/// deletes the QDrag object — deferral is for the source window, not the
 		/// QDrag parent. Flushed by endTabDrag (one extra event-loop spin).
 		QList<QPointer<ShellWindow>> m_shellsPendingDestroy;
-		qint64 m_dragTabId = 0;
-		qint64 m_dragResumeTabId = 0;
-		qint64 m_pendingMergeTabId = 0;
-		int m_pendingMergeIndex = -1;
-		QPoint m_dragHotSpot{40, 20};
-		QPoint m_tabGhostHotSpot{20, 16};
-		QPixmap m_tabDragFace;
-		QSize m_dragPreviewSize{720, 480};
-		int m_dragTabWidth = 0;
-		bool m_dragDropHandled = false;
-		bool m_dragActive = false;
-		int m_oleTabDragDepth = 0;
-		bool m_dragCancelled = false;
-		bool m_dragAutoMerged = false;
-		bool m_autoMergeAnimActive = false;
-		bool m_finishAutoMergeGuard = false;
-		bool m_tearOutDetached = false;
-		bool m_dragMoveWholeShell = false;
-		bool m_ghostSnapBackActive = false;
-		bool m_dragForbiddenCursor = false;
-		QRect m_dragSourceSavedGeometry;
-		QPoint m_dragWindowHotSpot;
 	};
 } // namespace mps::host
 

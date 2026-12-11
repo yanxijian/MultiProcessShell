@@ -9,6 +9,8 @@ if(MPS_BUILD_SHARED)
     shell_app.hpp
     shell_window.cpp
     shell_window.hpp
+    tab_drag_controller.cpp
+    tab_drag_controller.hpp
     tear_out_preview.cpp
     tear_out_preview.hpp
     theme_origin.hpp
@@ -29,6 +31,8 @@ else()
     shell_app.hpp
     shell_window.cpp
     shell_window.hpp
+    tab_drag_controller.cpp
+    tab_drag_controller.hpp
     tear_out_preview.cpp
     tear_out_preview.hpp
     theme_origin.hpp
