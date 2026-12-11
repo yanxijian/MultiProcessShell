@@ -41,7 +41,7 @@ namespace mps::host
 		m_dragDropSink->installEventFilter(this);
 		m_dragVisualTimer = new QTimer(this);
 		m_dragVisualTimer->setInterval(16);
-		connect(m_dragVisualTimer, &QTimer::timeout, m_app, &ShellApp::updateTabDragVisuals);
+		connect(m_dragVisualTimer, &QTimer::timeout, this, &TabDragController::updateTabDragVisuals);
 	}
 
 	TabDragController::~TabDragController()
@@ -551,7 +551,7 @@ namespace mps::host
 		{
 			m_dragVisualTimer->start();
 		}
-		m_app->updateTabDragVisuals();
+		updateTabDragVisuals();
 	}
 
 	void TabDragController::endTabDrag(bool tearOrMerge)
@@ -705,6 +705,410 @@ namespace mps::host
 							   {
 								   m_app->flushPendingDestroyList();
 							   });
+		}
+	}
+
+	void TabDragController::updateTabDragVisuals()
+	{
+		if (!m_dragActive || m_dragAutoMerged || m_autoMergeAnimActive)
+		{
+			return;
+		}
+		pollEscapeCancel();
+		if (m_ghostSnapBackActive)
+		{
+			return;
+		}
+		if (m_dragCancelled)
+		{
+			if (m_tearOutPreview)
+			{
+				m_tearOutPreview->hide();
+			}
+			if (m_snapPreview)
+			{
+				m_snapPreview->hide();
+			}
+			m_app->clearAllDropIndicators();
+			return;
+		}
+		const QPoint g = QCursor::pos();
+		const bool overStripEarly = m_app->tabDropZoneShellAtGlobal(g) != nullptr;
+		if (overStripEarly)
+		{
+			showDragDropSink(false);
+		}
+		else
+		{
+			showDragDropSink(true);
+			if (auto* sink = static_cast<TabDragDropSink*>(m_dragDropSink))
+			{
+				sink->follow(g);
+			}
+		}
+
+		// Forbidden cursor over window min/max/close (not a drop target).
+		// Whole-shell drag accepts Move everywhere under the moving window; never
+		// flip to Forbidden (OLE + overlapping chrome would flash the red circle).
+		const bool forbidden = !m_dragMoveWholeShell && m_app->isReleaseOverWindowButtons(g);
+		if (forbidden != m_dragForbiddenCursor)
+		{
+			m_dragForbiddenCursor = forbidden;
+			if (QApplication::overrideCursor())
+			{
+				QApplication::changeOverrideCursor(forbidden ? Qt::ForbiddenCursor : Qt::ArrowCursor);
+			}
+		}
+
+		ShellWindow* zoneShell = m_app->tabDropZoneShellAtGlobal(g);
+		const bool overStrip = zoneShell != nullptr;
+		const bool overSourceStrip = zoneShell != nullptr && zoneShell == m_dragSource;
+		const bool nearLeave =
+			m_dragSource && m_dragSource->isNearTabDropZone(g, tab_strip::kTearOutLeaveSlopV, tab_strip::kTearOutLeaveSlopH);
+
+		const bool wasDetached = m_tearOutDetached;
+		if (m_dragMoveWholeShell)
+		{
+			// Stay detached for the whole drag (merge is other-shell strip hover/drop).
+			m_tearOutDetached = true;
+		}
+		else
+		{
+			m_tearOutDetached = tab_strip::nextTearOutDetached(wasDetached, overStrip, nearLeave, overSourceStrip);
+		}
+		// Source strip suppress is applied in the TearOutPreview transition below
+		// (!wasDetached) so hide/collapse and the floating tab appear together.
+		// Do not clearTabYieldPreview every frame while detached — that restores
+		// the full row and fights collapseTornOutTabSlot.
+
+		// Drag-to-top snap preview (Aero-style maximize). Strip merge feedback
+		// always wins — never arm a snap zone while a strip target is under the
+		// cursor. Whole-shell drags are always detached: they snap too.
+		if (m_tearOutDetached)
+		{
+			const snap::Result snapZone = m_app->tabDropZoneShellAtGlobal(g) != nullptr ? snap::Result{} : m_app->dragSnapZoneAt(g);
+			if (snapZone.zone == snap::Zone::Maximize)
+			{
+				m_snapPreview->showAt(snapZone.targetRect);
+			}
+			else
+			{
+				m_snapPreview->hide();
+			}
+		}
+		else
+		{
+			m_snapPreview->hide();
+		}
+
+		const int contentHotX = m_tabGhostHotSpot.x() - (m_tabDragGhost ? m_tabDragGhost->contentOrigin().x() : 0);
+
+		// The tab always stays under the cursor. Window preview is an extra layer
+		// while detached — never replace/hide the tab ghost for it.
+		auto positionTabGhost = [&](bool pinToStrip, ShellWindow* stripShell, bool bumpZ)
+		{
+			if (!m_tabDragGhost)
+			{
+				return;
+			}
+			const QPoint origin = m_tabDragGhost->contentOrigin();
+			const int contentW = m_tabDragGhost->contentSize().width();
+			int left = g.x() - m_tabGhostHotSpot.x();
+			// Free-follow: press point stays under the cursor (avoids downward bias).
+			int top = g.y() - m_tabGhostHotSpot.y();
+			if (pinToStrip && stripShell)
+			{
+				// On strip: lock content top to the tab row; X still follows.
+				top = stripShell->tabRowTopGlobal() - origin.y();
+				const QRect band = stripShell->tabStripGlobalRect();
+				if (band.isValid())
+				{
+					const int contentLeft = g.x() - contentHotX;
+					const int clampedContentLeft = qBound(band.left(), contentLeft, band.right() - contentW);
+					left = clampedContentLeft - origin.x();
+				}
+			}
+			if (m_tabDragGhost->pos() != QPoint(left, top))
+			{
+				m_tabDragGhost->move(left, top);
+			}
+			const bool needShow = !m_tabDragGhost->isVisible();
+			if (needShow)
+			{
+				m_tabDragGhost->show();
+			}
+			// Raising every frame fights the window preview and flickers on Win/DPI.
+			if (bumpZ || needShow)
+			{
+				m_tabDragGhost->raise();
+			}
+		};
+
+		if (m_dragMoveWholeShell)
+		{
+			if (m_tearOutPreview)
+			{
+				m_tearOutPreview->hide();
+			}
+			if (!m_tearOutDetached)
+			{
+				if (wasDetached && m_dragSource)
+				{
+					m_dragSource->setWindowOpacity(1.0);
+					m_dragSource->healRenderSurface();
+					if (m_dragTabId != 0)
+					{
+						m_dragSource->setTabDragHidden(m_dragTabId, false);
+					}
+				}
+				ShellWindow* stripShell = previewZoneShellAtGlobal();
+				if (!stripShell)
+				{
+					stripShell = m_dragSource;
+				}
+				// Sole Client tab stays visible on the real shell — do not run source
+				// yield (that hides the only Client tab and leaves Home alone).
+				if (m_dragSource)
+				{
+					m_dragSource->clearTabYieldPreview();
+					if (m_dragTabId != 0)
+					{
+						m_dragSource->setTabDragHidden(m_dragTabId, false);
+					}
+				}
+				for (auto& s : m_app->m_shells)
+				{
+					if (s && s.get() != m_dragSource)
+					{
+						s->clearDropInsertIndicator();
+						s->clearTabYieldPreview();
+					}
+				}
+				if (m_tabDragGhost)
+				{
+					m_tabDragGhost->hide();
+				}
+				return;
+			}
+
+			// Detached: move the real shell (Chrome last-tab). Capture hotspot once
+			// so the window does not jump under the cursor.
+			if (!wasDetached && m_dragSource)
+			{
+				m_app->clearAllDropIndicators();
+				m_dragSource->clearTabYieldPreview();
+				if (m_dragTabId != 0)
+				{
+					m_dragSource->setTabDragHidden(m_dragTabId, false);
+				}
+				m_dragWindowHotSpot = g - m_dragSource->frameGeometry().topLeft();
+				m_dragSource->setWindowOpacity(0.92);
+			}
+			ShellWindow* otherShell = previewZoneShellAtGlobal();
+			const int guestW = m_dragTabWidth > 0 ? m_dragTabWidth : tab_strip::kTabButtonFallbackWidth;
+			if (m_dragSource)
+			{
+				if (m_dragTabId != 0)
+				{
+					// No preview face on the target: the source tab stays visible
+					// until the merge actually commits.
+					m_dragSource->setTabDragHidden(m_dragTabId, false);
+				}
+				const QPoint topLeft = g - m_dragWindowHotSpot;
+				if (m_dragSource->frameGeometry().topLeft() != topLeft)
+				{
+					m_dragSource->move(topLeft);
+				}
+				// Stay behind the merge target so the dest yield gap is visible.
+				if (!otherShell || otherShell == m_dragSource)
+				{
+					m_dragSource->raise();
+				}
+			}
+			if (otherShell && otherShell != m_dragSource && m_dragTabId != 0)
+			{
+				for (auto& s : m_app->m_shells)
+				{
+					if (s && s.get() != otherShell)
+					{
+						s->clearTabYieldPreview();
+						s->clearDropInsertIndicator();
+					}
+				}
+				otherShell->clearDropInsertIndicator();
+				otherShell->previewTabYieldAtCursor(m_dragTabId, g, guestW, contentHotX);
+				if (m_tabDragGhost)
+				{
+					m_tabDragGhost->hide();
+				}
+				tryCommitMagneticAutoMerge();
+			}
+			else
+			{
+				if (m_tabDragGhost)
+				{
+					m_tabDragGhost->hide();
+				}
+				for (auto& s : m_app->m_shells)
+				{
+					if (s && s.get() != m_dragSource)
+					{
+						s->clearTabYieldPreview();
+						s->clearDropInsertIndicator();
+					}
+				}
+			}
+			return;
+		}
+
+		if (!m_tearOutDetached)
+		{
+			if (wasDetached)
+			{
+				if (m_tearOutPreview)
+				{
+					m_tearOutPreview->hide();
+				}
+				if (m_tabDragGhost)
+				{
+					m_tabDragGhost->hide();
+				}
+			}
+			else if (m_tabDragGhost)
+			{
+				m_tabDragGhost->hide();
+			}
+			ShellWindow* stripShell = previewZoneShellAtGlobal();
+			if (!stripShell)
+			{
+				stripShell = m_dragSource;
+			}
+
+			if (m_dragSource && m_dragTabId != 0)
+			{
+				if (!stripShell && nearLeave)
+				{
+					stripShell = m_dragSource;
+				}
+				const int guestW = m_dragTabWidth > 0
+									   ? m_dragTabWidth
+									   : (m_tabDragGhost ? m_tabDragGhost->contentSize().width() : tab_strip::kTabButtonFallbackWidth);
+				if (stripShell == m_dragSource)
+				{
+					for (auto& s : m_app->m_shells)
+					{
+						if (s && s.get() != m_dragSource)
+						{
+							s->clearDropInsertIndicator();
+							s->clearTabYieldPreview();
+						}
+					}
+					// Reclaiming the source strip: drop floating chrome first so
+					// yield and TearOutPreview do not coexist.
+					if (m_tearOutPreview)
+					{
+						m_tearOutPreview->hide();
+					}
+					if (m_tabDragGhost)
+					{
+						m_tabDragGhost->hide();
+					}
+					m_dragSource->previewTabYieldAtCursor(m_dragTabId, g, 0, contentHotX);
+				}
+				else if (stripShell)
+				{
+					m_dragSource->clearTabYieldPreview(/*keepDragTabHidden=*/true);
+					stripShell->clearDropInsertIndicator();
+					stripShell->previewTabYieldAtCursor(m_dragTabId, g, guestW, contentHotX);
+				}
+			}
+			return;
+		}
+
+		// Detached: if the cursor is over another shell's strip, pin the ghost
+		// into that yield gap and drop the window preview — otherwise the dest
+		// row shows an empty hole until mouse-up inserts the real tab.
+		{
+			// Keep the source gap and let it re-order while the cursor is still
+			// over/near the source strip (tear-out without release).
+			if (m_dragSource && m_dragTabId != 0 && !m_dragMoveWholeShell
+				&& (m_dragSource->isOverTabDropZone(g) || m_dragSource->isNearTabDropZone(g, 48, 32)))
+			{
+				m_dragSource->setTabDragHidden(m_dragTabId, true);
+				m_dragSource->previewTabYieldAtCursor(m_dragTabId, g, 0, contentHotX);
+			}
+			ShellWindow* mergeShell = previewZoneShellAtGlobal();
+			if (mergeShell && mergeShell != m_dragSource && m_dragTabId != 0)
+			{
+				if (m_tearOutPreview)
+				{
+					m_tearOutPreview->hide();
+				}
+				if (m_dragSource && m_dragTabId != 0)
+				{
+					// Keep the source gap; only hide the tab button.
+					m_dragSource->setTabDragHidden(m_dragTabId, true);
+				}
+				for (auto& s : m_app->m_shells)
+				{
+					if (s && s.get() != mergeShell)
+					{
+						s->clearDropInsertIndicator();
+						if (s.get() != m_dragSource)
+						{
+							s->clearTabYieldPreview();
+						}
+					}
+				}
+				const int guestW = m_dragTabWidth > 0
+									   ? m_dragTabWidth
+									   : (m_tabDragGhost ? m_tabDragGhost->contentSize().width() : tab_strip::kTabButtonFallbackWidth);
+				mergeShell->clearDropInsertIndicator();
+				mergeShell->previewTabYieldAtCursor(m_dragTabId, g, guestW, contentHotX);
+				if (m_tabDragGhost)
+				{
+					m_tabDragGhost->hide();
+				}
+				return;
+			}
+		}
+
+		// Detached: tab ghost + window preview appear together; keep source gap.
+		if (!wasDetached)
+		{
+			m_app->clearAllDropIndicators();
+			if (m_dragSource && m_dragTabId != 0 && !m_dragSource->hasTabYieldPreview())
+			{
+				const QRect srcTab = m_dragSource->tabDragSlotGlobalRect(m_dragTabId);
+				if (srcTab.isValid())
+				{
+					m_dragSource->previewTabYieldAtCursor(m_dragTabId, srcTab.center(), 0, contentHotX);
+				}
+			}
+			for (auto& s : m_app->m_shells)
+			{
+				if (s && s.get() != m_dragSource)
+				{
+					s->clearTabYieldPreview();
+				}
+			}
+		}
+		else if (m_dragSource && m_dragTabId != 0)
+		{
+			m_dragSource->setTabDragHidden(m_dragTabId, true);
+		}
+		positionTabGhost(/*pinToStrip=*/false, nullptr, /*bumpZ=*/!wasDetached);
+		if (m_tearOutPreview && m_tabDragGhost)
+		{
+			const QPoint o = m_tabDragGhost->contentOrigin();
+			const QRect tabContent(m_tabDragGhost->pos() + o, m_tabDragGhost->contentSize());
+			const bool previewNeedShow = !m_tearOutPreview->isVisible();
+			m_tearOutPreview->alignToTabContent(tabContent);
+			if (previewNeedShow || !wasDetached)
+			{
+				m_tearOutPreview->raise();
+				m_tabDragGhost->raise();
+			}
 		}
 	}
 

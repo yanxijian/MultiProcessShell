@@ -177,7 +177,6 @@ namespace mps::host
 		void onThemeSetRequested(ClientSession* session, mps::theme::Scheme scheme);
 		void pushThemeToSession(ClientSession* session);
 		void broadcastTheme(mps::theme::Scheme scheme);
-		void updateTabDragVisuals();
 		/// Clear yield previews on every shell. keepDragTabHidden: on the drag
 		/// source the dragged tab stays hidden (it is about to be removed —
 		/// tear-out; other shells have no button for that tab, so the flag is

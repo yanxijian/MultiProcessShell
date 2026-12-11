@@ -94,6 +94,7 @@ namespace mps::host
 		bool eventFilter(QObject* watched, QEvent* event) override;
 
 	private:
+		void updateTabDragVisuals();
 		void pollEscapeCancel();
 		void startGhostSnapBack();
 		void finishGhostSnapBack();
