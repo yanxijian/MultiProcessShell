@@ -56,6 +56,9 @@ namespace mps::host
 
 	ShellApp::~ShellApp()
 	{
+		// Destroy the shells first: their strip drop filters point at the drag
+		// controller, so teardown must not leave a shell outliving the controller.
+		m_shells.clear();
 		delete m_drag;
 		m_drag = nullptr;
 	}

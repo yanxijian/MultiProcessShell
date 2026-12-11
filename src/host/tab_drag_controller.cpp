@@ -46,10 +46,18 @@ namespace mps::host
 
 	TabDragController::~TabDragController()
 	{
+		// Detach the application-wide drag filter before teardown (the strip drop
+		// filters live on the shells, which ShellApp destroys before this controller).
+		if (qApp)
+		{
+			qApp->removeEventFilter(this);
+		}
 		delete m_tearOutPreview;
 		m_tearOutPreview = nullptr;
 		delete m_tabDragGhost;
 		m_tabDragGhost = nullptr;
+		delete m_snapPreview;
+		m_snapPreview = nullptr;
 		delete m_dragDropSink;
 		m_dragDropSink = nullptr;
 	}
