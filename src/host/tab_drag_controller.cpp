@@ -6,10 +6,13 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QCursor>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QEasingCurve>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QPainter>
 #include <QParallelAnimationGroup>
 #include <QPropertyAnimation>
@@ -35,7 +38,7 @@ namespace mps::host
 		m_snapPreview = new SnapPreview(nullptr);
 		m_snapPreview->hide();
 		m_dragDropSink = new TabDragDropSink();
-		m_dragDropSink->installEventFilter(m_app);
+		m_dragDropSink->installEventFilter(this);
 		m_dragVisualTimer = new QTimer(this);
 		m_dragVisualTimer->setInterval(16);
 		connect(m_dragVisualTimer, &QTimer::timeout, m_app, &ShellApp::updateTabDragVisuals);
@@ -49,6 +52,360 @@ namespace mps::host
 		m_tabDragGhost = nullptr;
 		delete m_dragDropSink;
 		m_dragDropSink = nullptr;
+	}
+
+	bool TabDragController::eventFilter(QObject* watched, QEvent* event)
+	{
+		// Esc during tab drag → cancel (browser-style), do not tear out.
+		// Note: on Windows, OLE DnD often swallows KeyPress; see pollEscapeCancel_().
+		if (m_dragActive && (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride))
+		{
+			auto* ke = static_cast<QKeyEvent*>(event);
+			if (ke->key() == Qt::Key_Escape)
+			{
+				if (m_dragAutoMerged)
+				{
+					return false; // abort OLE only; merge already committed
+				}
+				if (!m_dragCancelled)
+				{
+					m_dragCancelled = true;
+					startGhostSnapBack();
+				}
+				return false; // let QDrag / OLE also abort
+			}
+		}
+
+		// Caption strip still uses ShellWindow's own filter for system-move.
+		if (event->type() == QEvent::MouseButtonPress)
+		{
+			return QObject::eventFilter(watched, event);
+		}
+
+		auto* shell = m_app->shellFromStripDropTarget(watched);
+		const bool fromSink = isDragDropSink(watched);
+		if (!shell && !fromSink)
+		{
+			return QObject::eventFilter(watched, event);
+		}
+
+		if (event->type() == QEvent::DragLeave)
+		{
+			// Do not clear yield here: Qt often sends DragLeave immediately before Drop,
+			// and clearing would lose the insert index / reopen the gap under the ghost.
+			if (shell)
+			{
+				shell->clearDropInsertIndicator();
+			}
+			return false;
+		}
+
+		if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove)
+		{
+			auto* de = static_cast<QDragMoveEvent*>(event);
+			if (!de->mimeData()->hasFormat(QString::fromUtf8(kTabMimeType)))
+			{
+				return false;
+			}
+			// Magnetic merge already committed: the 200 ms settle animation owns
+			// the source window. Letting OLE moves keep chasing the cursor makes
+			// slow approaches visibly fight the animation.
+			if (m_dragAutoMerged || m_autoMergeAnimActive)
+			{
+				de->accept();
+				return true;
+			}
+			// OLE DragMove can run without the 16 ms timer (Windows modal drag
+			// loop). Whole-shell must detach here, otherwise the target preview
+			// branch is never reached and no yield gap opens while dragging.
+			if (m_dragMoveWholeShell && m_dragActive)
+			{
+				m_tearOutDetached = true;
+			}
+			QPoint dropGlobal = QCursor::pos();
+			if (auto* w = qobject_cast<QWidget*>(watched))
+			{
+				dropGlobal = w->mapToGlobal(de->position().toPoint());
+			}
+			const qint64 tabId = de->mimeData()->data(QString::fromUtf8(kTabMimeType)).toLongLong();
+			const int guestW = m_dragTabWidth > 0
+								   ? m_dragTabWidth
+								   : (m_tabDragGhost ? m_tabDragGhost->contentSize().width() : tab_strip::kTabButtonFallbackWidth);
+			const int hotX = m_tabGhostHotSpot.x() - (m_tabDragGhost ? m_tabDragGhost->contentOrigin().x() : 0);
+
+			// Whole-shell tear-out / cursor sink: resolve merge by strip geometry.
+			if (fromSink || (m_dragMoveWholeShell && m_tearOutDetached))
+			{
+				const QPoint g = QCursor::pos();
+				// Keep the shell under the cursor on every OLE move (not only the 16ms
+				// timer) so the pointer never drifts onto a non-accepting widget.
+				if (m_dragMoveWholeShell && m_dragSource && m_tearOutDetached)
+				{
+					const QPoint topLeft = g - m_dragWindowHotSpot;
+					if (m_dragSource->frameGeometry().topLeft() != topLeft)
+					{
+						m_dragSource->move(topLeft);
+					}
+				}
+				ShellWindow* zone = previewZoneShellAtGlobal();
+				for (auto& s : m_app->m_shells)
+				{
+					if (!s)
+					{
+						continue;
+					}
+					if (zone && s.get() == zone)
+					{
+						continue;
+					}
+					s->clearDropInsertIndicator();
+					if (s.get() == m_dragSource && m_tearOutDetached && !m_dragMoveWholeShell && m_dragTabId != 0)
+					{
+						// Keep the source gap; the tab itself stays hidden.
+						s->setTabDragHidden(m_dragTabId, true);
+					}
+					else
+					{
+						s->clearTabYieldPreview(/*keepDragTabHidden=*/s.get() == m_dragSource && !m_dragMoveWholeShell);
+					}
+				}
+				if (!zone || zone == m_dragSource)
+				{
+					// Only a whole-shell drag keeps its sole tab visible. A normal
+					// tab drag also reaches this branch via the drop sink; unhiding
+					// there fights collapseTornOutTabSlot every frame (visible tab
+					// flicker at the source strip).
+					if (m_dragMoveWholeShell && m_dragSource && m_dragTabId != 0)
+					{
+						m_dragSource->beginTabStripUpdate();
+						m_dragSource->setTabDragHidden(m_dragTabId, false);
+						m_dragSource->endTabStripUpdate();
+					}
+					// Accept MoveAction (not IgnoreAction): Windows OLE shows the
+					// forbidden cursor for ignored drops even with a custom Ignore pixmap.
+					de->setDropAction(Qt::MoveAction);
+					de->accept();
+					return true;
+				}
+				// No preview face is parked on the target; keep the source tab
+				// visible until the merge commits.
+				zone->clearDropInsertIndicator();
+				zone->previewTabYieldAtCursor(tabId, dropGlobal, guestW, hotX);
+				showDragDropSink(false);
+				if (m_tabDragGhost)
+				{
+					m_tabDragGhost->hide();
+				}
+				de->setDropAction(Qt::MoveAction);
+				de->accept();
+				if (m_dragMoveWholeShell)
+				{
+					tryCommitMagneticAutoMerge();
+				}
+				return true;
+			}
+
+			// Only one shell shows strip feedback at a time.
+			for (auto& s : m_app->m_shells)
+			{
+				if (!s || s.get() == shell)
+				{
+					continue;
+				}
+				s->clearDropInsertIndicator();
+				s->clearTabYieldPreview();
+			}
+
+			if (m_dragSource && shell == m_dragSource && tabId == m_dragTabId)
+			{
+				if (m_tearOutDetached)
+				{
+					// Keep the source gap and update it on every OLE move; collapsing
+					// here made the gap close/open only as the 16 ms timer caught up.
+					m_dragSource->setTabDragHidden(tabId, true);
+					m_dragSource->previewTabYieldAtCursor(tabId, QCursor::pos(), 0, hotX);
+					showDragDropSink(false);
+					if (m_tabDragGhost)
+					{
+						m_tabDragGhost->hide();
+					}
+					de->setDropAction(Qt::MoveAction);
+					de->accept();
+					return true;
+				}
+				shell->previewTabYieldAtCursor(tabId, QCursor::pos(), 0, hotX);
+				showDragDropSink(false);
+				if (m_tabDragGhost)
+				{
+					m_tabDragGhost->hide();
+				}
+			}
+			else
+			{
+				if (m_dragSource && m_dragSource != shell)
+				{
+					if (m_tearOutDetached && !m_dragMoveWholeShell)
+					{
+						m_dragSource->setTabDragHidden(tabId, true);
+					}
+					else
+					{
+						m_dragSource->clearTabYieldPreview(/*keepDragTabHidden=*/!m_dragMoveWholeShell);
+					}
+				}
+				// Merge target: live tab yield, not only a blue bar.
+				shell->clearDropInsertIndicator();
+				shell->previewTabYieldAtCursor(tabId, dropGlobal, guestW, hotX);
+				showDragDropSink(false);
+				if (m_tabDragGhost)
+				{
+					m_tabDragGhost->hide();
+				}
+				if (m_tearOutPreview)
+				{
+					m_tearOutPreview->hide();
+				}
+				if (m_dragMoveWholeShell)
+				{
+					tryCommitMagneticAutoMerge();
+				}
+			}
+			de->acceptProposedAction();
+			return true;
+		}
+		if (event->type() == QEvent::Drop)
+		{
+			auto* de = static_cast<QDropEvent*>(event);
+			if (!de->mimeData()->hasFormat(QString::fromUtf8(kTabMimeType)))
+			{
+				return false;
+			}
+			if (m_dragAutoMerged || m_dragDropHandled)
+			{
+				de->acceptProposedAction();
+				return true;
+			}
+			const qint64 tabId = de->mimeData()->data(QString::fromUtf8(kTabMimeType)).toLongLong();
+			QPoint dropGlobal = QCursor::pos();
+			if (auto* w = qobject_cast<QWidget*>(watched))
+			{
+				dropGlobal = w->mapToGlobal(de->position().toPoint());
+			}
+
+			ShellWindow* dropShell = shell;
+			if (fromSink || (m_dragMoveWholeShell && m_tearOutDetached))
+			{
+				ShellWindow* zone = previewZoneShellAtGlobal();
+				if (zone)
+				{
+					// Source or other strip under the cursor: fall through to
+					// reorder / merge. (Previously zone==source tore out again.)
+					dropShell = zone;
+				}
+				else
+				{
+					const QPoint releasePos = QCursor::pos();
+					// Spec §5.2: release over min/max/close → cancel (restore), not keep.
+					if (tab_strip::shouldCancelTearOutOverWindowButtons(m_app->isReleaseOverWindowButtons(releasePos)))
+					{
+						m_app->clearAllDropIndicators();
+						m_app->clearAllTabYieldPreviews();
+						if (m_dragSource && m_app->shellStillAlive(m_dragSource) && m_dragSourceSavedGeometry.isValid())
+						{
+							m_dragSource->setGeometry(m_dragSourceSavedGeometry);
+							m_dragSource->setWindowOpacity(1.0);
+							m_dragSource->healRenderSurface();
+						}
+						noteTabDragDropHandled();
+						de->acceptProposedAction();
+						return true;
+					}
+					// Dragged to the screen's top edge: maximize (Aero-snap style).
+					// Strip merge (resolved above) always wins over snapping.
+					if (m_dragSource && m_app->shellStillAlive(m_dragSource)
+						&& m_app->dragSnapZoneAt(releasePos).zone == snap::Zone::Maximize)
+					{
+						m_app->clearAllDropIndicators();
+						m_app->clearAllTabYieldPreviews();
+						if (m_dragMoveWholeShell)
+						{
+							m_dragSource->setWindowOpacity(1.0);
+							m_dragSource->healRenderSurface();
+							m_dragSource->showMaximized();
+						}
+						else
+						{
+							noteTearOutMaximizeNext();
+							tearOutTab(m_dragSource, m_dragTabId, {});
+						}
+						noteTabDragDropHandled();
+						de->acceptProposedAction();
+						return true;
+					}
+					if (!m_dragMoveWholeShell && m_dragSource && m_dragTabId != 0)
+					{
+						m_app->clearAllDropIndicators();
+						const QRect geom = m_app->tearOutPreviewGeometry();
+						noteTabDragDropHandled();
+						tearOutTab(m_dragSource, m_dragTabId, geom);
+						de->acceptProposedAction();
+						return true;
+					}
+					// Whole-shell: no other strip — keep the moved shell as-is.
+					m_app->clearAllDropIndicators();
+					m_app->clearAllTabYieldPreviews();
+					noteTabDragDropHandled();
+					de->acceptProposedAction();
+					return true;
+				}
+			}
+
+			// Guest merges resolve the final slot from the release cursor: the live
+			// yield order may be deliberately lagging behind by the dead zone.
+			const bool guestDrop = m_dragSource && m_dragSource != dropShell;
+			int insertIndex = guestDrop ? dropShell->tabInsertIndexAt(dropGlobal) : dropShell->yieldInsertIndex();
+			if (insertIndex < 0)
+			{
+				insertIndex = dropShell->tabInsertIndexAt(dropGlobal);
+			}
+			// Capture before clears — yield layout must not be required after this.
+			const int mergeIndex = insertIndex;
+			auto* source = m_app->shellForTab(tabId);
+			if (!source)
+			{
+				m_app->clearAllDropIndicators();
+				m_app->clearAllTabYieldPreviews();
+				de->acceptProposedAction();
+				return true;
+			}
+			if (source == dropShell)
+			{
+				// The yield dead zone may intentionally lag behind the cursor.
+				// Only commit it when it matches the release slot; otherwise use
+				// the cursor-derived index so a local reorder never lands one slot off.
+				const int cursorIndex = dropShell->tabInsertIndexAt(dropGlobal);
+				const bool yieldMatches = dropShell->hasTabYieldPreview() && dropShell->yieldInsertIndex() == cursorIndex;
+				if (!(yieldMatches && dropShell->commitTabYieldPreview()))
+				{
+					m_app->clearAllDropIndicators();
+					m_app->clearAllTabYieldPreviews();
+					dropShell->moveTab(tabId, cursorIndex);
+				}
+				else
+				{
+					m_app->clearAllDropIndicators();
+				}
+				noteTabDragDropHandled();
+				de->acceptProposedAction();
+				return true;
+			}
+			m_app->clearAllDropIndicators();
+			mergeTab(tabId, dropShell, mergeIndex);
+			noteTabDragDropHandled();
+			de->acceptProposedAction();
+			return true;
+		}
+		return QObject::eventFilter(watched, event);
 	}
 
 	void TabDragController::beginTabDrag(ShellWindow* source, qint64 tabId, QPoint localHotSpot)
@@ -189,7 +546,7 @@ namespace mps::host
 				m_tearOutPreview->hide();
 			}
 		}
-		qApp->installEventFilter(m_app);
+		qApp->installEventFilter(this);
 		if (m_dragVisualTimer)
 		{
 			m_dragVisualTimer->start();
@@ -207,7 +564,7 @@ namespace mps::host
 			}
 			return;
 		}
-		qApp->removeEventFilter(m_app);
+		qApp->removeEventFilter(this);
 		if (m_dragVisualTimer)
 		{
 			m_dragVisualTimer->stop();

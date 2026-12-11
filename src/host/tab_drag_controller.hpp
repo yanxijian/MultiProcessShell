@@ -90,6 +90,9 @@ namespace mps::host
 		/// Strip target for preview/merge; non-const (writes m_previewTarget hysteresis).
 		[[nodiscard]] ShellWindow* previewZoneShellAtGlobal();
 
+	protected:
+		bool eventFilter(QObject* watched, QEvent* event) override;
+
 	private:
 		void pollEscapeCancel();
 		void startGhostSnapBack();
