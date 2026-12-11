@@ -155,6 +155,10 @@ namespace mps::host
 		void schemeChanged(mps::theme::Scheme scheme, ThemeOrigin origin);
 		/// Emitted when a ContentView for a registered appName becomes ready (SubWindowAdded).
 		void appContentViewReady(const QString& appName, qint64 tabId);
+		/// Emitted when a launch dies before its first ContentView is ready (empty
+		/// exe, FailedToStart, immediate exit, handshake timeout). The framework
+		/// does not pop a dialog; the Host product decides how to surface it.
+		void clientLaunchFailed(const QString& appName, const QString& reason);
 
 	protected:
 		bool eventFilter(QObject* watched, QEvent* event) override;
@@ -221,6 +225,9 @@ namespace mps::host
 		/// appName → live session (Volition multi-kind: one process per kind).
 		QHash<QString, ClientSession*> m_sessionsByAppName;
 		QHash<ClientSession*, QString> m_sessionToAppName;
+		/// Sessions that have had at least one ContentView ready. A death before
+		/// this is a launch failure (clientLaunchFailed); after it, a fault page.
+		QSet<ClientSession*> m_sessionEverReady;
 		QString m_endpoint;
 		QString m_token;
 		QString m_shellWindowTitle = QStringLiteral("Shell");

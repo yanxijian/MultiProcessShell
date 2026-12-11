@@ -719,6 +719,7 @@ namespace mps::host
 		if (clientExe.isEmpty())
 		{
 			qWarning("ShellApp: no Client executable to launch");
+			emit clientLaunchFailed(appName, QStringLiteral("no client executable configured"));
 			return;
 		}
 		m_clientLaunchInFlight = true;
@@ -782,8 +783,12 @@ namespace mps::host
 					}
 					session->requestCreateContentView(tabId, title);
 				});
-		raw->startClientProcess(clientExe, m_token);
+		// Register before start(): a synchronous FailedToStart drives onSessionDead
+		// re-entrantly, which must find the session in m_sessions to deleteLater it
+		// (otherwise a dead session lingers in the container). After push_back the
+		// local unique_ptr is moved-from; only raw may be used.
 		m_sessions.push_back(std::move(session));
+		raw->startClientProcess(clientExe, m_token);
 	}
 
 	void ShellApp::onNewConnection()
@@ -988,6 +993,7 @@ namespace mps::host
 		}
 		m_tabToShell.insert(tabId, shell);
 		shell->addTab(info);
+		m_sessionEverReady.insert(session);
 		session->notifyReattachment(shell->shellId());
 		const QString appName = m_sessionToAppName.value(session);
 		if (!appName.isEmpty())
@@ -1015,6 +1021,10 @@ namespace mps::host
 			return;
 		}
 		const QString appName = m_sessionToAppName.value(session);
+		// A death before the first ContentView ever became ready is a launch
+		// failure, not a mid-session crash (which keeps the fault page).
+		const bool launchFailure = !m_sessionEverReady.contains(session);
+		m_sessionEverReady.remove(session);
 		m_clientLaunchInFlight = false;
 		// Requests queued for this Client can never be fulfilled by it.
 		m_pendingLaunches.erase(std::remove_if(m_pendingLaunches.begin(), m_pendingLaunches.end(),
@@ -1068,6 +1078,10 @@ namespace mps::host
 			ClientSession* dead = it->release();
 			m_sessions.erase(it);
 			dead->deleteLater();
+		}
+		if (launchFailure)
+		{
+			emit clientLaunchFailed(appName, QStringLiteral("client exited before first content view"));
 		}
 		if (!m_shells.empty())
 		{

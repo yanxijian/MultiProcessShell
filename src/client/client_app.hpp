@@ -47,6 +47,22 @@ namespace mps::client
 			m_invokeHandler = std::move(handler);
 		}
 
+		/// Deferred Invoke completion (Phase A). The InvokeHandler signature is
+		/// unchanged: while a handler runs it may call currentInvokeCorrelationId()
+		/// and deferCurrentInvoke() to suppress the immediate InvokeResult. The
+		/// response is sent later by completeDeferredInvoke(). Session death and the
+		/// Host-side 30 s timeout still fail the pending Invoke as before.
+		[[nodiscard]] QString currentInvokeCorrelationId() const
+		{
+			return m_currentInvokeCorrelationId;
+		}
+		/// Suppress the immediate InvokeResult for the Invoke being handled now.
+		/// No-op outside a handler call.
+		void deferCurrentInvoke();
+		/// Send the deferred InvokeResult (ok) or RpcError (!ok). Unknown or
+		/// already-completed correlation ids are a no-op.
+		void completeDeferredInvoke(const QString& correlationId, bool ok, const QByteArray& payload, const QString& errorMessage);
+
 	signals:
 		void connectionReady();
 		void connectionFailed(QString reason);
@@ -83,6 +99,17 @@ namespace mps::client
 		bool m_mainWindowAddedSent = false;
 		QHash<qint64, ContentView*> m_views;
 		ContentView* m_active = nullptr;
+
+		/// Deferred Invoke bookkeeping. m_currentInvoke* are valid only while an
+		/// InvokeHandler runs; m_deferredInvokes holds ids awaiting completion.
+		struct DeferredInvoke
+		{
+			qint64 tabId = 0;
+		};
+		QString m_currentInvokeCorrelationId;
+		qint64 m_currentInvokeTabId = 0;
+		bool m_currentInvokeDeferred = false;
+		QHash<QString, DeferredInvoke> m_deferredInvokes;
 	};
 } // namespace mps::client
 

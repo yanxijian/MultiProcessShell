@@ -78,6 +78,44 @@ namespace mps::client
 		m_channel->send(env);
 	}
 
+	void ClientApp::deferCurrentInvoke()
+	{
+		if (m_currentInvokeCorrelationId.isEmpty())
+		{
+			return;
+		}
+		m_currentInvokeDeferred = true;
+		m_deferredInvokes.insert(m_currentInvokeCorrelationId, DeferredInvoke{m_currentInvokeTabId});
+	}
+
+	void ClientApp::completeDeferredInvoke(const QString& correlationId, bool ok, const QByteArray& payload, const QString& errorMessage)
+	{
+		const auto it = m_deferredInvokes.find(correlationId);
+		if (it == m_deferredInvokes.end())
+		{
+			// Unknown or already-completed id: no-op (never double-respond).
+			return;
+		}
+		const qint64 tabId = it.value().tabId;
+		m_deferredInvokes.erase(it);
+		if (!m_channel)
+		{
+			return;
+		}
+		auto res = mps::ipc::makeResponse(1, correlationId.toStdString(), QDateTime::currentMSecsSinceEpoch(), tabId);
+		if (ok)
+		{
+			res->mutable_invoke_result()->set_payload(payload.constData(), static_cast<int>(payload.size()));
+		}
+		else
+		{
+			auto* err = res->mutable_error();
+			err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
+			err->set_message(errorMessage.toStdString());
+		}
+		m_channel->send(res);
+	}
+
 	void ClientApp::connectToHost()
 	{
 		m_socket = new QLocalSocket(this);
@@ -436,8 +474,20 @@ namespace mps::client
 				const QByteArray params = QByteArray::fromStdString(env->invoke().params());
 				QByteArray payload;
 				QString error;
-				if (m_invokeHandler(view, method, params, &payload, &error))
+				m_currentInvokeCorrelationId = QString::fromStdString(env->id());
+				m_currentInvokeTabId = env->tab_id();
+				m_currentInvokeDeferred = false;
+				const bool handled = m_invokeHandler(view, method, params, &payload, &error);
+				const bool deferred = m_currentInvokeDeferred;
+				m_currentInvokeCorrelationId.clear();
+				m_currentInvokeDeferred = false;
+				if (handled)
 				{
+					if (deferred)
+					{
+						// Response is sent later by completeDeferredInvoke().
+						return;
+					}
 					if (!error.isEmpty())
 					{
 						auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch(), env->tab_id());
