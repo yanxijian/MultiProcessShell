@@ -871,11 +871,10 @@ namespace mps::host
 
 	void ShellApp::setScheme(mps::theme::Scheme scheme, ThemeOrigin origin)
 	{
-		if (scheme != mps::theme::Scheme::Light && scheme != mps::theme::Scheme::Dark)
-		{
-			scheme = mps::theme::Scheme::Light;
-		}
-		if (m_scheme == scheme)
+		// Accept all four wire values (light/dark/hc/system); never downgrade to
+		// Light. SystemResolved always pushes the resolved value to Clients even if
+		// it equals the current scheme (entering follow-system must sync once).
+		if (m_scheme == scheme && origin != ThemeOrigin::SystemResolved)
 		{
 			return;
 		}

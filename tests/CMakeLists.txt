@@ -126,6 +126,28 @@ if(TARGET Qt6::Core)
   endif()
 endif()
 
+# Theme wire protocol mapping (Phase B3): light/dark/hc/system acceptance and
+# rejection. Header-only inline (QtCore + GTest, no Host, no QProcess).
+if(TARGET Qt6::Core)
+  add_executable(mps_theme_scheme_tests
+    test_theme_scheme.cpp
+  )
+  target_include_directories(mps_theme_scheme_tests
+    PRIVATE
+      "${MPS_ROOT}/src/ipc_qt"
+  )
+  target_link_libraries(mps_theme_scheme_tests
+    PRIVATE
+      Qt6::Core
+      GTest::gtest_main
+  )
+  if(WIN32 AND MPS_BUILD_SHARED)
+    gtest_discover_tests(mps_theme_scheme_tests DISCOVERY_MODE PRE_TEST)
+  else()
+    gtest_discover_tests(mps_theme_scheme_tests)
+  endif()
+endif()
+
 # Offline Python frame/Envelope tests (no Qt). Skip if protobuf module missing.
 # Prefer an explicit PYTHON override (same env var test_m4b_python_hello.cpp
 # honors for its QProcess): on GitHub Windows runners PATH resolution can land

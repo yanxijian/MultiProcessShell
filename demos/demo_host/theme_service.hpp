@@ -16,12 +16,34 @@ namespace mps::demo_host
 {
 	[[nodiscard]] inline qtheme::ColorScheme toColorScheme(mps::theme::Scheme scheme)
 	{
-		return scheme == mps::theme::Scheme::Dark ? qtheme::ColorScheme::Dark : qtheme::ColorScheme::Light;
+		switch (scheme)
+		{
+		case mps::theme::Scheme::Dark:
+			return qtheme::ColorScheme::Dark;
+		case mps::theme::Scheme::HighContrast:
+			return qtheme::ColorScheme::HighContrast;
+		case mps::theme::Scheme::System:
+			return qtheme::ColorScheme::System;
+		case mps::theme::Scheme::Light:
+		default:
+			return qtheme::ColorScheme::Light;
+		}
 	}
 
 	[[nodiscard]] inline mps::theme::Scheme toThemeScheme(qtheme::ColorScheme scheme)
 	{
-		return scheme == qtheme::ColorScheme::Dark ? mps::theme::Scheme::Dark : mps::theme::Scheme::Light;
+		switch (scheme)
+		{
+		case qtheme::ColorScheme::Dark:
+			return mps::theme::Scheme::Dark;
+		case qtheme::ColorScheme::HighContrast:
+			return mps::theme::Scheme::HighContrast;
+		case qtheme::ColorScheme::System:
+			return mps::theme::Scheme::System;
+		case qtheme::ColorScheme::Light:
+		default:
+			return mps::theme::Scheme::Light;
+		}
 	}
 
 	/// Demo Host: owns QThemeEngine and persists Light/Dark. Wired to ShellApp::schemeChanged.

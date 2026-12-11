@@ -11,6 +11,8 @@ namespace mps::theme
 	{
 		Light,
 		Dark,
+		HighContrast,
+		System,
 	};
 
 	[[nodiscard]] inline QByteArray toParams(Scheme scheme)
@@ -19,13 +21,18 @@ namespace mps::theme
 		{
 		case Scheme::Dark:
 			return QByteArrayLiteral("dark");
+		case Scheme::HighContrast:
+			return QByteArrayLiteral("hc");
+		case Scheme::System:
+			return QByteArrayLiteral("system");
 		case Scheme::Light:
 		default:
 			return QByteArrayLiteral("light");
 		}
 	}
 
-	/// Accepts only trimmed `"light"` / `"dark"` (case-insensitive). Empty / other → false.
+	/// Accepts only trimmed `"light"` / `"dark"` / `"hc"` / `"system"`
+	/// (case-insensitive). Empty / other → false (never silently downgraded).
 	[[nodiscard]] inline bool fromParams(const QByteArray& params, Scheme* out)
 	{
 		if (!out)
@@ -41,6 +48,16 @@ namespace mps::theme
 		if (p == QByteArrayLiteral("light"))
 		{
 			*out = Scheme::Light;
+			return true;
+		}
+		if (p == QByteArrayLiteral("hc"))
+		{
+			*out = Scheme::HighContrast;
+			return true;
+		}
+		if (p == QByteArrayLiteral("system"))
+		{
+			*out = Scheme::System;
 			return true;
 		}
 		return false;

@@ -41,10 +41,8 @@ namespace mps::client
 
 	void ClientApp::applyThemeScheme(mps::theme::Scheme scheme)
 	{
-		if (scheme != mps::theme::Scheme::Light && scheme != mps::theme::Scheme::Dark)
-		{
-			scheme = mps::theme::Scheme::Light;
-		}
+		// Dispatch only: never downgrade an unknown/HC/System value to Light. The
+		// appearance handler and each view map the full enum to their theme engine.
 		if (m_appearanceHandler)
 		{
 			m_appearanceHandler(scheme);
@@ -60,10 +58,6 @@ namespace mps::client
 
 	void ClientApp::requestThemeFromHost(mps::theme::Scheme scheme, qint64 tabId)
 	{
-		if (scheme != mps::theme::Scheme::Light && scheme != mps::theme::Scheme::Dark)
-		{
-			scheme = mps::theme::Scheme::Light;
-		}
 		// Optimistic local apply; Host broadcast / InvokeResult remains the SSOT.
 		applyThemeScheme(scheme);
 		if (!m_channel)
@@ -452,7 +446,7 @@ namespace mps::client
 					auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch());
 					auto* err = res->mutable_error();
 					err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
-					err->set_message("theme.set params must be light or dark");
+					err->set_message("theme.set params must be light, dark, hc or system");
 					m_channel->send(res);
 					return;
 				}

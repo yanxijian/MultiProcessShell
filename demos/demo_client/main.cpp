@@ -1,11 +1,10 @@
 ﻿// demo_client sources (parent wires demos/CMakeLists.txt):
 //   main.cpp, ribbon_content_window.*, ribbon_content_view.*
 #include "client_app.hpp"
-#include "qfluentribbon/ribbon_tokens.hpp"
 #include "qfluentribbon/theme_bridge.hpp"
+#include "qte_ribbon_theme_source.hpp"
 #include "qtheme/api.hpp"
 #include "qtheme/engine.hpp"
-#include "qtheme/store.hpp"
 #include "qtheme/types.hpp"
 #include "ribbon_content_view.hpp"
 
@@ -22,36 +21,6 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
-
-namespace
-{
-	void syncRibbonTokensFromEngine(qtheme::Engine* engine, qfluentribbon::ThemeBridge* bridge)
-	{
-		if (!engine || !bridge)
-		{
-			return;
-		}
-		qfluentribbon::tokens::setDpiScale(qtheme::api::dpiScale());
-
-		auto pick = [engine](const QString& role, const QColor& fallback) -> QColor
-		{
-			if (qtheme::ThemeStore* store = engine->store())
-			{
-				const qtheme::ColorValue cv = store->color(QStringLiteral("palette"), role, fallback);
-				return cv.ok ? cv.value : fallback;
-			}
-			return fallback;
-		};
-
-		bridge->ensureRibbonTokens(pick(QStringLiteral("window"), QColor(QStringLiteral("#F3F3F3"))),
-								   pick(QStringLiteral("surface"), QColor(QStringLiteral("#FFFFFF"))),
-								   pick(QStringLiteral("stroke"), QColor(QStringLiteral("#D1D1D1"))),
-								   pick(QStringLiteral("text"), QColor(QStringLiteral("#1A1A1A"))),
-								   pick(QStringLiteral("accent"), QColor(QStringLiteral("#0078D4"))),
-								   pick(QStringLiteral("text.tertiary"), QColor(QStringLiteral("#8D8D8D"))),
-								   pick(QStringLiteral("accent.text"), QColor(Qt::white)));
-	}
-} // namespace
 
 int main(int argc, char* argv[])
 {
@@ -105,8 +74,9 @@ int main(int argc, char* argv[])
 	engine.apply(&app);
 	qtheme::api::bind(&engine);
 	qtheme::Engine::setDefault(&engine);
+	mps::demo::QteRibbonThemeSource themeSource(&engine);
 	qfluentribbon::ThemeBridge bridge;
-	syncRibbonTokensFromEngine(&engine, &bridge);
+	bridge.bind(&themeSource);
 
 	mps::client::ContentViewFactory factory = [&engine, &bridge](qint64 tabId, const QString& title)
 	{
@@ -117,11 +87,10 @@ int main(int argc, char* argv[])
 	client.setAppName(QStringLiteral("demo_client"));
 	client.setRequestNewContentViewMethod(QStringLiteral("demo.request_new_window"));
 	client.setAppearanceHandler(
-		[&engine, &bridge](mps::theme::Scheme scheme)
+		[&engine](mps::theme::Scheme scheme)
 		{
-			const qtheme::ColorScheme cs = (scheme == mps::theme::Scheme::Dark) ? qtheme::ColorScheme::Dark : qtheme::ColorScheme::Light;
-			(void)engine.setColorScheme(cs, /*force=*/true);
-			syncRibbonTokensFromEngine(&engine, &bridge);
+			// Full four-value mapping; the bound adapter refreshes ribbon tokens.
+			(void)engine.setColorScheme(mps::demo::toQthemeColorScheme(scheme), /*force=*/true);
 		});
 	int connectionExitCode = 0;
 	QObject::connect(&client, &mps::client::ClientApp::connectionReady, &app,

@@ -32,8 +32,6 @@ namespace mps::demo
 		void applyTheme(mps::theme::Scheme scheme) override;
 
 	private:
-		void syncRibbonTokens();
-
 		qtheme::Engine* m_engine = nullptr;
 		qfluentribbon::ThemeBridge* m_bridge = nullptr;
 		std::unique_ptr<RibbonContentWindow> m_window;

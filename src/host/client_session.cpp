@@ -548,7 +548,7 @@ namespace mps::host
 					auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch());
 					auto* err = res->mutable_error();
 					err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
-					err->set_message("theme.set params must be light or dark");
+					err->set_message("theme.set params must be light, dark, hc or system");
 					m_channel->send(res);
 					return;
 				}

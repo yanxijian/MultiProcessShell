@@ -17,6 +17,7 @@ add_executable(mps_demo_client
   demo_client/ribbon_content_window.hpp
   demo_client/ribbon_content_view.cpp
   demo_client/ribbon_content_view.hpp
+  demo_client/qte_ribbon_theme_source.hpp
 )
 target_link_libraries(mps_demo_client PRIVATE mps::client ${MPS_QFR_TARGET} ${MPS_QTE_TARGET})
 target_include_directories(mps_demo_client PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

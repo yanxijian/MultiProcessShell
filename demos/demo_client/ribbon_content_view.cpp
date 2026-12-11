@@ -1,14 +1,10 @@
 ﻿#include "ribbon_content_view.hpp"
 
 #include "qfluentribbon/ribbon_bar.hpp"
-#include "qfluentribbon/ribbon_tokens.hpp"
 #include "qfluentribbon/theme_bridge.hpp"
-#include "qtheme/api.hpp"
+#include "qte_ribbon_theme_source.hpp"
 #include "qtheme/engine.hpp"
-#include "qtheme/store.hpp"
 #include "qtheme/types.hpp"
-
-#include <QColor>
 
 namespace mps::demo
 {
@@ -67,46 +63,16 @@ namespace mps::demo
 		}
 	}
 
-	void RibbonContentView::syncRibbonTokens()
-	{
-		if (!m_engine || !m_bridge)
-		{
-			return;
-		}
-		qfluentribbon::tokens::setDpiScale(qtheme::api::dpiScale());
-
-		auto pick = [this](const QString& role, const QColor& fallback) -> QColor
-		{
-			if (qtheme::ThemeStore* store = m_engine->store())
-			{
-				const qtheme::ColorValue cv = store->color(QStringLiteral("palette"), role, fallback);
-				return cv.ok ? cv.value : fallback;
-			}
-			return fallback;
-		};
-
-		m_bridge->ensureRibbonTokens(pick(QStringLiteral("window"), QColor(QStringLiteral("#F3F3F3"))),
-									 pick(QStringLiteral("surface"), QColor(QStringLiteral("#FFFFFF"))),
-									 pick(QStringLiteral("stroke"), QColor(QStringLiteral("#D1D1D1"))),
-									 pick(QStringLiteral("text"), QColor(QStringLiteral("#1A1A1A"))),
-									 pick(QStringLiteral("accent"), QColor(QStringLiteral("#0078D4"))),
-									 pick(QStringLiteral("text.tertiary"), QColor(QStringLiteral("#8D8D8D"))),
-									 pick(QStringLiteral("accent.text"), QColor(Qt::white)));
-	}
-
 	void RibbonContentView::applyTheme(mps::theme::Scheme scheme)
 	{
 		if (!m_engine)
 		{
 			return;
 		}
-		qtheme::ColorScheme cs = qtheme::ColorScheme::Light;
-		if (scheme == mps::theme::Scheme::Dark)
-		{
-			cs = qtheme::ColorScheme::Dark;
-		}
-		(void)m_engine->setColorScheme(cs, /*force=*/true);
-		syncRibbonTokens();
+		// Full four-value mapping (identical to the appearance handler). The bound
+		// QteRibbonThemeSource refreshes ribbon tokens from the engine's signals;
+		// this view no longer hand-picks the 7 palette colors.
+		(void)m_engine->setColorScheme(toQthemeColorScheme(scheme), /*force=*/true);
 		if (m_window && m_window->ribbonBar())
 		{
 			m_window->ribbonBar()->polishFromStore();
