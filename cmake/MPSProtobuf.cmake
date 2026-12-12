@@ -32,6 +32,8 @@ function(mps_fetch_protobuf)
 
   set(MPS_ABSEIL_PIN_PREFIX "" CACHE PATH
     "AbseilPin install prefix (…/prefix/20260107.1). Empty = protobuf FetchContent its own abseil")
+  set(MPS_PROTOBUF_PREFIX "" CACHE PATH
+    "Prebuilt protobuf install prefix. Empty = fetch protobuf v35.1 from source")
 
   # Sibling default when unset: prefer pdfium-aligned pin if built.
   if(NOT MPS_ABSEIL_PIN_PREFIX OR MPS_ABSEIL_PIN_PREFIX STREQUAL "")
@@ -60,6 +62,46 @@ function(mps_fetch_protobuf)
     set(protobuf_ABSL_PROVIDER "package" CACHE STRING "" FORCE)
     message(STATUS "MPS: using AbseilPin from ${MPS_ABSEIL_PIN_PREFIX}")
     message(STATUS "MPS: absl_DIR=${absl_DIR}")
+  endif()
+
+  # Prebuilt path (CI cache / released dependency): use the installed
+  # protobuf package and skip FetchContent entirely. The prefix must be built
+  # with the same shared/static choice, AbseilPin, CRT and compiler as MPS.
+  if(MPS_PROTOBUF_PREFIX AND NOT MPS_PROTOBUF_PREFIX STREQUAL "")
+    list(PREPEND CMAKE_PREFIX_PATH "${MPS_PROTOBUF_PREFIX}")
+    set(CMAKE_PREFIX_PATH "${CMAKE_PREFIX_PATH}" PARENT_SCOPE)
+    find_package(protobuf CONFIG REQUIRED)
+    if(NOT TARGET protobuf::libprotobuf)
+      message(FATAL_ERROR "MPS_PROTOBUF_PREFIX did not provide protobuf::libprotobuf: ${MPS_PROTOBUF_PREFIX}")
+    endif()
+    if(TARGET protobuf::protoc AND NOT Protobuf_PROTOC_EXECUTABLE)
+      set(Protobuf_PROTOC_EXECUTABLE $<TARGET_FILE:protobuf::protoc> CACHE FILEPATH "" FORCE)
+    endif()
+
+    get_target_property(_mps_pb_type protobuf::libprotobuf TYPE)
+    set(MPS_PROTOBUF_SHARED FALSE PARENT_SCOPE)
+    set(MPS_PROTOBUF_RUNTIME_TARGETS "" PARENT_SCOPE)
+    if(_mps_pb_type STREQUAL "SHARED_LIBRARY")
+      set(MPS_PROTOBUF_SHARED TRUE PARENT_SCOPE)
+      set(_mps_pb_runtime protobuf::libprotobuf)
+      if(TARGET abseil_dll)
+        list(APPEND _mps_pb_runtime abseil_dll)
+      elseif(TARGET absl::abseil_dll)
+        list(APPEND _mps_pb_runtime absl::abseil_dll)
+      endif()
+      if(TARGET utf8_validity)
+        list(APPEND _mps_pb_runtime utf8_validity)
+      elseif(TARGET utf8_range::utf8_validity)
+        list(APPEND _mps_pb_runtime utf8_range::utf8_validity)
+      endif()
+      set(MPS_PROTOBUF_RUNTIME_TARGETS "${_mps_pb_runtime}" CACHE INTERNAL
+        "Shared protobuf/abseil/utf8 DLLs to copy beside apps" FORCE)
+      set(MPS_PROTOBUF_RUNTIME_TARGETS "${_mps_pb_runtime}" PARENT_SCOPE)
+    endif()
+
+    set(MPS_PROTOBUF_FOUND TRUE PARENT_SCOPE)
+    message(STATUS "protobuf available via prebuilt prefix (shared=${MPS_PROTOBUF_SHARED}): ${MPS_PROTOBUF_PREFIX}")
+    return()
   endif()
 
   FetchContent_Declare(
@@ -134,6 +176,19 @@ function(mps_copy_protobuf_runtime dest_target)
       )
     endif()
   endforeach()
+  # Prebuilt prefix: copy every runtime DLL installed beside protoc, so the
+  # protobuf/utf8/abseil dependency set stays consistent.
+  if(MPS_PROTOBUF_PREFIX AND NOT MPS_PROTOBUF_PREFIX STREQUAL "")
+    file(GLOB _mps_pb_prefix_dlls "${MPS_PROTOBUF_PREFIX}/bin/*.dll")
+    foreach(_mps_pb_dll IN LISTS _mps_pb_prefix_dlls)
+      add_custom_command(TARGET ${dest_target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${_mps_pb_dll}"
+                $<TARGET_FILE_DIR:${dest_target}>
+        VERBATIM
+      )
+    endforeach()
+  endif()
   # AbseilPin may not expose a CMake target in this scope; copy the pin DLL by path.
   if(MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
     set(_mps_pin_absl_dll "${MPS_ABSEIL_PIN_PREFIX}/bin/abseil_dll.dll")

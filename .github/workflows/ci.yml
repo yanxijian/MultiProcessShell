@@ -136,6 +136,12 @@ jobs:
         with:
           repository: yanxijian/AbseilPin
           path: AbseilPin
+      - name: Checkout protobuf v35.1
+        uses: actions/checkout@v7
+        with:
+          repository: protocolbuffers/protobuf
+          ref: v35.1
+          path: protobuf-src
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -171,6 +177,18 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/build_pin.ps1 -Pin 20260107.1
+      - name: Cache prebuilt protobuf
+        uses: actions/cache@v6
+        id: protobuf-prefix
+        with:
+          path: ${{ runner.temp }}/protobuf-prefix
+          key: pb-v35.1-win-msvc2022-x64-shared-absl20260107.1-r1
+      - name: Build prebuilt protobuf
+        if: steps.protobuf-prefix.outputs.cache-hit != 'true'
+        working-directory: MultiProcessShell
+        shell: cmd
+        run: |
+          python scripts\build_protobuf_prefix.py --source %GITHUB_WORKSPACE%\protobuf-src --prefix %RUNNER_TEMP%\protobuf-prefix --abseil-prefix %GITHUB_WORKSPACE%\AbseilPin\prefix\20260107.1 --shared
       - name: Cache FetchContent deps
         uses: actions/cache@v6
         with:
@@ -188,7 +206,7 @@ jobs:
         run: |
           where cl
           where ninja
-          python scripts\build_repo.py --test -D MPS_DEV_EMBED_QTE=ON -D MPS_DEV_EMBED_QFR=ON -D MPS_INSTALL=OFF -D MPS_ABSEIL_PIN_PREFIX=%GITHUB_WORKSPACE%/AbseilPin/prefix/20260107.1
+          python scripts\build_repo.py --test -D MPS_DEV_EMBED_QTE=ON -D MPS_DEV_EMBED_QFR=ON -D MPS_INSTALL=OFF -D MPS_PROTOBUF_PREFIX=%RUNNER_TEMP%/protobuf-prefix -D MPS_ABSEIL_PIN_PREFIX=%GITHUB_WORKSPACE%/AbseilPin/prefix/20260107.1
       - name: Verify single pin abseil beside demos
         working-directory: MultiProcessShell
         shell: pwsh
