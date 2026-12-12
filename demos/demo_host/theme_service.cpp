@@ -41,7 +41,12 @@ namespace mps::demo_host
 		{
 			return;
 		}
-		(void)m_engine->setColorScheme(toColorScheme(scheme), /*force=*/true);
+		// Phase 2a: setColorScheme returns Error — surface, never swallow.
+		const qtheme::Error err = m_engine->setColorScheme(toColorScheme(scheme), /*force=*/true);
+		if (err != qtheme::Error::None)
+		{
+			qWarning("ThemeService: scheme switch failed with error %d", static_cast<int>(err));
+		}
 	}
 
 	mps::theme::Scheme ThemeService::loadPersistedOrDefault() const

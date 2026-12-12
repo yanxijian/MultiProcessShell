@@ -72,7 +72,12 @@ namespace mps::demo
 		// Full four-value mapping (identical to the appearance handler). The bound
 		// QteRibbonThemeSource refreshes ribbon tokens from the engine's signals;
 		// this view no longer hand-picks the 7 palette colors.
-		(void)m_engine->setColorScheme(toQthemeColorScheme(scheme), /*force=*/true);
+		// Phase 2a: setColorScheme returns Error — surface, never swallow.
+		const qtheme::Error err = m_engine->setColorScheme(toQthemeColorScheme(scheme), /*force=*/true);
+		if (err != qtheme::Error::None)
+		{
+			qWarning("RibbonContentView: scheme switch failed with error %d", static_cast<int>(err));
+		}
 		if (m_window && m_window->ribbonBar())
 		{
 			m_window->ribbonBar()->polishFromStore();
