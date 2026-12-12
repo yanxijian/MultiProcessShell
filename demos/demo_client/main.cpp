@@ -1,12 +1,13 @@
 ﻿// demo_client sources (parent wires demos/CMakeLists.txt):
 //   main.cpp, ribbon_content_window.*, ribbon_content_view.*
 #include "client_app.hpp"
+#include "qfluentribbon/qte_theme_source.hpp"
 #include "qfluentribbon/theme_bridge.hpp"
-#include "qte_ribbon_theme_source.hpp"
 #include "qtheme/api.hpp"
 #include "qtheme/engine.hpp"
 #include "qtheme/types.hpp"
 #include "ribbon_content_view.hpp"
+#include "theme_scheme_map.hpp"
 
 #include <QApplication>
 #include <QColor>
@@ -74,7 +75,7 @@ int main(int argc, char* argv[])
 	engine.apply(&app);
 	qtheme::api::bind(&engine);
 	qtheme::Engine::setDefault(&engine);
-	mps::demo::QteRibbonThemeSource themeSource(&engine);
+	qfluentribbon::QteThemeSource themeSource(&engine);
 	qfluentribbon::ThemeBridge bridge;
 	bridge.bind(&themeSource);
 
