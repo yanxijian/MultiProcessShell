@@ -266,6 +266,66 @@ TEST(QueryClose, AllowClosesTabAndView)
 		}));
 }
 
+TEST(QueryClose, UnknownTabDoesNotConsultActiveView)
+{
+	QApplication* app = ensureApp();
+	ASSERT_NE(app, nullptr);
+	CloseStubView::destructions = 0;
+
+	const QString endpoint = QStringLiteral("mps-close-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
+	QLocalServer::removeServer(endpoint);
+	QLocalServer server;
+	ASSERT_TRUE(server.listen(endpoint)) << qPrintable(server.errorString());
+
+	CloseStubView* view = nullptr;
+	mps::client::ClientApp client(endpoint, QStringLiteral("token"),
+								  [&](qint64 tabId, const QString&) -> std::unique_ptr<mps::client::ContentView>
+								  {
+									  auto stub = std::make_unique<CloseStubView>(tabId);
+									  view = stub.get();
+									  return stub;
+								  });
+	client.connectToHost();
+
+	ASSERT_TRUE(server.waitForNewConnection(2000));
+	QLocalSocket* peer = server.nextPendingConnection();
+	ASSERT_NE(peer, nullptr);
+	mps::ipc::EnvelopeChannel hostChannel(peer, nullptr);
+	Sink sink(&hostChannel);
+
+	// One live, active view that would Deny its own close.
+	hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9")));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return view != nullptr;
+		}));
+	ASSERT_NE(view, nullptr);
+	view->nextDecision = mps::client::CloseDecision::Deny;
+
+	// QueryClose for an unknown tab must NOT consult the active view: the
+	// unknown tab answers Allow, and the active view is never asked.
+	hostChannel.send(makeQueryClose(42));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.gotQueryCloseResult(true);
+		}));
+	EXPECT_FALSE(sink.gotSubWindowRemoved());
+	EXPECT_EQ(view->queryCloseCalls.load(), 0);
+	EXPECT_EQ(CloseStubView::destructions.load(), 0);
+
+	// Control: closing the view's real tab still consults it.
+	hostChannel.send(makeQueryClose(9));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.gotQueryCloseResult(false);
+		}));
+	EXPECT_EQ(view->queryCloseCalls.load(), 1);
+	EXPECT_EQ(CloseStubView::destructions.load(), 0);
+}
+
 TEST(QueryClose, UnknownTabDefaultsToAllowWithoutCrashing)
 {
 	QApplication* app = ensureApp();
