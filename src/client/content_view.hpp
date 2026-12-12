@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <utility>
 
 namespace mps::client
 {
@@ -49,17 +50,24 @@ namespace mps::client
 		{
 			return CloseDecision::Allow;
 		}
-		/// Optional document open (Volition / product Clients). Default: unsupported.
-		/// Deprecated (Phase 1b): openDocument is a product concept living on a
-		/// framework type. Volition already opens through Invoke + its own
-		/// OpenResult; do not add a saveDocument sibling. Do not call from new code.
-		[[deprecated(
-			"openDocument is a product concept on a framework type; drive opens through the Invoke channel")]] [[nodiscard]] virtual bool
-		openDocument(const QString& /*path*/)
+		/// Framework-installed outgoing callbacks. ClientApp sets these once per
+		/// view; the product subclass invokes the protected members below.
+		/// Protected rather than public so only the framework can install them —
+		/// a product can neither overwrite nor read its own wiring.
+		void setOnRequestNewContentView(std::function<void()> handler)
 		{
-			return false;
+			onRequestNewContentView = std::move(handler);
+		}
+		void setOnRequestTheme(std::function<void(mps::theme::Scheme)> handler)
+		{
+			onRequestTheme = std::move(handler);
+		}
+		void setOnRequestTabTitle(std::function<void(const QString& title)> handler)
+		{
+			onRequestTabTitle = std::move(handler);
 		}
 
+	protected:
 		std::function<void()> onRequestNewContentView;
 		std::function<void(mps::theme::Scheme)> onRequestTheme;
 		/// Client → Host: update this ContentView's Host tab label (UTF-8 title in Invoke params).

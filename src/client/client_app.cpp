@@ -274,30 +274,33 @@ namespace mps::client
 			return;
 		}
 		ContentView* view = owned.get();
-		view->onRequestNewContentView = [this, tabId]()
-		{
-			auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ, QDateTime::currentMSecsSinceEpoch(),
-											  0, tabId);
-			env->mutable_invoke()->set_method(m_requestNewContentViewMethod.toStdString());
-			m_channel->send(env);
-		};
-		view->onRequestTheme = [this, tabId](mps::theme::Scheme scheme)
-		{
-			requestThemeFromHost(scheme, tabId);
-		};
-		view->onRequestTabTitle = [this, tabId](const QString& title)
-		{
-			if (!m_channel)
+		view->setOnRequestNewContentView(
+			[this, tabId]()
 			{
-				return;
-			}
-			auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ, QDateTime::currentMSecsSinceEpoch(),
-											  0, tabId);
-			env->mutable_invoke()->set_method("shell.set_tab_title");
-			const QByteArray params = title.toUtf8();
-			env->mutable_invoke()->set_params(params.constData(), static_cast<int>(params.size()));
-			m_channel->send(env);
-		};
+				auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ,
+												  QDateTime::currentMSecsSinceEpoch(), 0, tabId);
+				env->mutable_invoke()->set_method(m_requestNewContentViewMethod.toStdString());
+				m_channel->send(env);
+			});
+		view->setOnRequestTheme(
+			[this, tabId](mps::theme::Scheme scheme)
+			{
+				requestThemeFromHost(scheme, tabId);
+			});
+		view->setOnRequestTabTitle(
+			[this, tabId](const QString& title)
+			{
+				if (!m_channel)
+				{
+					return;
+				}
+				auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ,
+												  QDateTime::currentMSecsSinceEpoch(), 0, tabId);
+				env->mutable_invoke()->set_method("shell.set_tab_title");
+				const QByteArray params = title.toUtf8();
+				env->mutable_invoke()->set_params(params.constData(), static_cast<int>(params.size()));
+				m_channel->send(env);
+			});
 
 		QWidget* w = view->widget();
 		if (!w)

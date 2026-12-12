@@ -93,6 +93,20 @@ namespace
 			return m_tabId;
 		}
 
+		// Expose the protected framework callback for the test to drive the
+		// product-side "rename this tab" action without touching wiring.
+		[[nodiscard]] bool hasTabTitleCallback() const
+		{
+			return static_cast<bool>(onRequestTabTitle);
+		}
+		void requestTabTitle(const QString& title)
+		{
+			if (onRequestTabTitle)
+			{
+				onRequestTabTitle(title);
+			}
+		}
+
 	private:
 		qint64 m_tabId = 0;
 		QWidget* m_widget = nullptr;
@@ -319,7 +333,7 @@ TEST(ClientReservedMethods, TabTitleRequestGoesThroughFrameworkChannel)
 	ASSERT_TRUE(server.listen(endpoint)) << qPrintable(server.errorString());
 
 	std::atomic<int> handlerCalls{0};
-	mps::client::ContentView* createdView = nullptr;
+	StubView* createdView = nullptr;
 
 	mps::client::ClientApp client(endpoint, QStringLiteral("token"),
 								  [&](qint64 tabId, const QString&) -> std::unique_ptr<mps::client::ContentView>
@@ -353,8 +367,8 @@ TEST(ClientReservedMethods, TabTitleRequestGoesThroughFrameworkChannel)
 		}));
 
 	ASSERT_NE(createdView, nullptr);
-	ASSERT_NE(createdView->onRequestTabTitle, nullptr);
-	createdView->onRequestTabTitle(QStringLiteral("Renamed"));
+	ASSERT_TRUE(createdView->hasTabTitleCallback());
+	createdView->requestTabTitle(QStringLiteral("Renamed"));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{

@@ -535,7 +535,7 @@ namespace mps::host
 		if (env->has_main_window_added())
 		{
 			m_embedRootWid = static_cast<quintptr>(env->main_window_added().wid());
-			m_ready = true;
+			m_embedRootSeen = true;
 			emit sessionReady(this);
 			return;
 		}

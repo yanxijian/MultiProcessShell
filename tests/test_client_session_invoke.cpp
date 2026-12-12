@@ -210,7 +210,7 @@ TEST(ClientSessionState, DeadSessionIgnoresHelloAndOtherEnvelopes)
 	EXPECT_EQ(helloOkCount, 0); // no HelloAck path ran
 	EXPECT_EQ(readyCount, 0);	// MainWindowAdded did not emit sessionReady
 	EXPECT_EQ(session.state(), mps::host::SessionState::Dead);
-	EXPECT_FALSE(session.ready());
+	EXPECT_FALSE(session.embedRootSeen());
 	EXPECT_FALSE(session.helloSeen());
 }
 

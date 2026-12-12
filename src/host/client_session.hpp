@@ -63,9 +63,12 @@ namespace mps::host
 		{
 			return m_state;
 		}
-		[[nodiscard]] bool ready() const
+		/// True once the Client's main window has reported itself (MainWindowAdded).
+		/// Named distinctly from SessionState::Ready, which means "Hello accepted";
+		/// a session can be Ready but still waiting for the embed root to appear.
+		[[nodiscard]] bool embedRootSeen() const
 		{
-			return m_ready;
+			return m_embedRootSeen;
 		}
 		[[nodiscard]] mps::ipc::EnvelopeChannel* channel()
 		{
@@ -152,8 +155,8 @@ namespace mps::host
 		/// Lifecycle state (see SessionState). Owns hello / dead / unhealthy.
 		SessionState m_state = SessionState::Connecting;
 		/// Content surface established (MainWindowAdded). Orthogonal marker
-		/// feeding ready() / sessionReady; not part of the lifecycle enum.
-		bool m_ready = false;
+		/// feeding embedRootSeen() / sessionReady; not part of the lifecycle enum.
+		bool m_embedRootSeen = false;
 		bool m_heartbeatNegotiated = false;
 		qint64 m_lastHeartbeatMs = 0;
 		QTimer* m_heartbeatWatch = nullptr;
