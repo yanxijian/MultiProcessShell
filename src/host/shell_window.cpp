@@ -8,34 +8,22 @@
 #include "shell_window_paint_util.hpp"
 #include "tab_strip.hpp"
 
-#include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QCursor>
 #include <QDrag>
-#include <QEasingCurve>
 #include <QEvent>
-#include <QFontMetrics>
-#include <QGraphicsOpacityEffect>
 #include <QHash>
-#include <QImage>
-#include <QMenu>
 #include <QMimeData>
-#include <QMouseEvent>
-#include <QPaintEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPalette>
 #include <QPen>
 #include <QPointer>
-#include <QPropertyAnimation>
-#include <QRegion>
 #include <QResizeEvent>
 #include <QShowEvent>
-#include <QSizePolicy>
 #include <QStackedWidget>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <QWindow>
 

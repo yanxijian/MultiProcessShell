@@ -1,42 +1,26 @@
-﻿#include "caption_hit_win.hpp"
-#include "drag_snap.hpp"
-#include "embed_container.hpp"
-#include "shell_app.hpp"
+﻿#include "shell_app.hpp"
 #include "shell_window.hpp"
 #include "tab_strip.hpp"
 
 #include <QAction>
 #include <QApplication>
-#include <QCloseEvent>
-#include <QCoreApplication>
 #include <QCursor>
-#include <QDrag>
 #include <QEasingCurve>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QGraphicsOpacityEffect>
 #include <QHash>
-#include <QImage>
 #include <QMenu>
-#include <QMimeData>
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPalette>
 #include <QPen>
-#include <QPointer>
 #include <QPropertyAnimation>
-#include <QRegion>
 #include <QResizeEvent>
-#include <QShowEvent>
 #include <QSizePolicy>
-#include <QStackedWidget>
-#include <QTimer>
-#include <QVBoxLayout>
-#include <QWindow>
 
-#include <cmath>
 #include <vector>
 
 #ifdef Q_OS_WIN
