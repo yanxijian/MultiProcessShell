@@ -64,6 +64,24 @@ def collect_sources() -> list[Path]:
     return sorted(out)
 
 
+def tracked_sources() -> list[Path] | None:
+    """Prefer git-tracked files when available: local build trees (build-shared/
+    etc., whose generated export headers are not clang-formatted) then stay out
+    of the gate, exactly matching what CI sees on a fresh checkout."""
+    try:
+        r = subprocess.run(
+            ["git", "ls-files", "*.c", "*.cc", "*.cpp", "*.cxx", "*.h", "*.hh", "*.hpp", "*.hxx"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    files = [ROOT / line for line in r.stdout.splitlines() if line.strip()]
+    return sorted(files) or None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -78,7 +96,7 @@ def main() -> int:
         print("error: clang-format not found; set CLANG_FORMAT or install LLVM", file=sys.stderr)
         return 2
 
-    files = collect_sources()
+    files = tracked_sources() or collect_sources()
     if not files:
         print("no sources found")
         return 0
