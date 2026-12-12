@@ -62,4 +62,3 @@ namespace mps::host
 } // namespace mps::host
 
 #endif // __MPS_HOST_INTERNAL_SHELL_WINDOW_PAINT_UTIL_H__
-
