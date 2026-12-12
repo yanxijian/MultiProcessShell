@@ -77,11 +77,20 @@ namespace
 		[[nodiscard]] mps::client::CloseDecision queryClose() override
 		{
 			++queryCloseCalls;
+			if (blockInsideQueryClose)
+			{
+				// Simulate a modal prompt: nested event loop (posted events and
+				// socket deliveries keep flowing, exactly like a real dialog).
+				QEventLoop loop;
+				QTimer::singleShot(300, &loop, &QEventLoop::quit);
+				loop.exec();
+			}
 			return nextDecision;
 		}
 
 		mps::client::CloseDecision nextDecision = mps::client::CloseDecision::Allow;
-		std::atomic<int> queryCloseCalls{0};
+		bool blockInsideQueryClose = false;
+		static inline std::atomic<int> queryCloseCalls{0};
 		static inline std::atomic<int> destructions{0};
 
 	private:
@@ -119,14 +128,20 @@ namespace
 
 		[[nodiscard]] bool gotQueryCloseResult(bool accept) const
 		{
+			return closeResults(accept) > 0;
+		}
+
+		[[nodiscard]] int closeResults(bool accept) const
+		{
+			int n = 0;
 			for (const RxEnvelope& rx : m_received)
 			{
 				if (rx.hasQueryCloseResult && rx.accept == accept)
 				{
-					return true;
+					++n;
 				}
 			}
-			return false;
+			return n;
 		}
 
 		[[nodiscard]] bool gotSubWindowRemoved() const
@@ -167,6 +182,7 @@ TEST(QueryClose, DenyKeepsTabAndViewAlive)
 	QApplication* app = ensureApp();
 	ASSERT_NE(app, nullptr);
 	CloseStubView::destructions = 0;
+	CloseStubView::queryCloseCalls = 0;
 
 	const QString endpoint = QStringLiteral("mps-close-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
 	QLocalServer::removeServer(endpoint);
@@ -209,7 +225,7 @@ TEST(QueryClose, DenyKeepsTabAndViewAlive)
 	// product was asked exactly once.
 	EXPECT_FALSE(sink.gotSubWindowRemoved());
 	EXPECT_EQ(CloseStubView::destructions.load(), 0);
-	EXPECT_EQ(view->queryCloseCalls.load(), 1);
+	EXPECT_EQ(CloseStubView::queryCloseCalls.load(), 1);
 }
 
 TEST(QueryClose, AllowClosesTabAndView)
@@ -217,6 +233,7 @@ TEST(QueryClose, AllowClosesTabAndView)
 	QApplication* app = ensureApp();
 	ASSERT_NE(app, nullptr);
 	CloseStubView::destructions = 0;
+	CloseStubView::queryCloseCalls = 0;
 
 	const QString endpoint = QStringLiteral("mps-close-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
 	QLocalServer::removeServer(endpoint);
@@ -271,6 +288,7 @@ TEST(QueryClose, UnknownTabDoesNotConsultActiveView)
 	QApplication* app = ensureApp();
 	ASSERT_NE(app, nullptr);
 	CloseStubView::destructions = 0;
+	CloseStubView::queryCloseCalls = 0;
 
 	const QString endpoint = QStringLiteral("mps-close-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
 	QLocalServer::removeServer(endpoint);
@@ -312,7 +330,7 @@ TEST(QueryClose, UnknownTabDoesNotConsultActiveView)
 			return sink.gotQueryCloseResult(true);
 		}));
 	EXPECT_FALSE(sink.gotSubWindowRemoved());
-	EXPECT_EQ(view->queryCloseCalls.load(), 0);
+	EXPECT_EQ(CloseStubView::queryCloseCalls.load(), 0);
 	EXPECT_EQ(CloseStubView::destructions.load(), 0);
 
 	// Control: closing the view's real tab still consults it.
@@ -322,8 +340,76 @@ TEST(QueryClose, UnknownTabDoesNotConsultActiveView)
 		{
 			return sink.gotQueryCloseResult(false);
 		}));
-	EXPECT_EQ(view->queryCloseCalls.load(), 1);
+	EXPECT_EQ(CloseStubView::queryCloseCalls.load(), 1);
 	EXPECT_EQ(CloseStubView::destructions.load(), 0);
+}
+
+TEST(QueryClose, ReentrantQueryCloseDoesNotReenterProduct)
+{
+	QApplication* app = ensureApp();
+	ASSERT_NE(app, nullptr);
+	CloseStubView::destructions = 0;
+	CloseStubView::queryCloseCalls = 0;
+
+	const QString endpoint = QStringLiteral("mps-close-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
+	QLocalServer::removeServer(endpoint);
+	QLocalServer server;
+	ASSERT_TRUE(server.listen(endpoint)) << qPrintable(server.errorString());
+
+	CloseStubView* view = nullptr;
+	mps::client::ClientApp client(endpoint, QStringLiteral("token"),
+								  [&](qint64 tabId, const QString&) -> std::unique_ptr<mps::client::ContentView>
+								  {
+									  auto stub = std::make_unique<CloseStubView>(tabId);
+									  view = stub.get();
+									  return stub;
+								  });
+	client.connectToHost();
+
+	ASSERT_TRUE(server.waitForNewConnection(2000));
+	QLocalSocket* peer = server.nextPendingConnection();
+	ASSERT_NE(peer, nullptr);
+	mps::ipc::EnvelopeChannel hostChannel(peer, nullptr);
+	Sink sink(&hostChannel);
+
+	hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9")));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return view != nullptr;
+		}));
+	ASSERT_NE(view, nullptr);
+
+	// The product's queryClose() blocks in a nested loop (a modal prompt). A
+	// second QueryClose delivered while it is up must be answered Deny by the
+	// reentry guard WITHOUT calling queryClose() again (no stacked dialog).
+	view->blockInsideQueryClose = true;
+	view->nextDecision = mps::client::CloseDecision::Allow;
+	QTimer::singleShot(100,
+					   [&hostChannel]()
+					   {
+						   hostChannel.send(makeQueryClose(9));
+					   });
+	hostChannel.send(makeQueryClose(9));
+
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.closeResults(false) == 1 && sink.closeResults(true) == 1;
+		}));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.gotSubWindowRemoved();
+		}));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return CloseStubView::destructions.load() >= 1;
+		}));
+
+	// The product was entered exactly once; the reentrant query never reached it.
+	EXPECT_EQ(CloseStubView::queryCloseCalls.load(), 1);
 }
 
 TEST(QueryClose, UnknownTabDefaultsToAllowWithoutCrashing)
@@ -331,6 +417,7 @@ TEST(QueryClose, UnknownTabDefaultsToAllowWithoutCrashing)
 	QApplication* app = ensureApp();
 	ASSERT_NE(app, nullptr);
 	CloseStubView::destructions = 0;
+	CloseStubView::queryCloseCalls = 0;
 
 	const QString endpoint = QStringLiteral("mps-close-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
 	QLocalServer::removeServer(endpoint);

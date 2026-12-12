@@ -388,6 +388,43 @@ namespace mps::client
 		view->activate();
 	}
 
+	void ClientApp::handleCloseQuery(qint64 tabId, const QString& correlationId)
+	{
+		// The framework only understands Allow / Deny. Deny covers "user
+		// cancelled" and "save failed" alike; the product has already surfaced
+		// the reason. An unknown tab id is NOT a rejection and never consults
+		// the active view: default Allow, closeView() on it is a no-op.
+		if (m_queryCloseInFlight)
+		{
+			// Reentry guard: queryClose() may run a modal prompt, and a
+			// QueryClose delivered while it is up must not re-enter the product
+			// (it would stack a second dialog). Answer Deny: the tab stays until
+			// the in-flight query resolves; if that one answers Allow, the tab
+			// closes then.
+			auto guardRes = mps::ipc::makeResponse(1, correlationId.toStdString(), QDateTime::currentMSecsSinceEpoch(), tabId);
+			guardRes->mutable_query_close_sub_window_result()->set_accept(false);
+			if (m_channel)
+			{
+				m_channel->send(guardRes);
+			}
+			return;
+		}
+		ContentView* view = m_views.value(tabId, nullptr);
+		m_queryCloseInFlight = true;
+		const CloseDecision decision = view ? view->queryClose() : CloseDecision::Allow;
+		m_queryCloseInFlight = false;
+		auto res = mps::ipc::makeResponse(1, correlationId.toStdString(), QDateTime::currentMSecsSinceEpoch(), tabId);
+		res->mutable_query_close_sub_window_result()->set_accept(decision == CloseDecision::Allow);
+		if (m_channel)
+		{
+			m_channel->send(res);
+		}
+		if (decision == CloseDecision::Allow)
+		{
+			closeView(tabId);
+		}
+	}
+
 	void ClientApp::onEnvelope(mps::ipc::EnvelopePtr env)
 	{
 		if (!env)
@@ -423,21 +460,21 @@ namespace mps::client
 		}
 		if (env->has_query_close_sub_window())
 		{
-			// Phase 1b: the framework only understands Allow / Deny. Deny covers
-			// "user cancelled" and "save failed" alike; the product has already
-			// surfaced the reason. On Deny the tab stays (accept=false, no close).
-			// An unknown tab id is NOT a rejection and never consults the active
-			// view (that would let one tab's Deny block closing another): default
-			// Allow, no null deref, closeView() on the unknown id is a no-op.
-			ContentView* view = m_views.value(env->tab_id(), nullptr);
-			const CloseDecision decision = view ? view->queryClose() : CloseDecision::Allow;
-			auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch(), env->tab_id());
-			res->mutable_query_close_sub_window_result()->set_accept(decision == CloseDecision::Allow);
-			m_channel->send(res);
-			if (decision == CloseDecision::Allow)
-			{
-				closeView(env->tab_id());
-			}
+			// Phase 1b: defer the whole close query out of the socket's
+			// readyRead dispatch. queryClose() may run a modal prompt (nested
+			// event loop), and QLocalSocket drops re-entrant readyRead
+			// notifications while one emission is running — envelopes arriving
+			// during the prompt would be stranded until unrelated traffic.
+			// Handling from a posted event keeps the socket stack unwound.
+			const qint64 tabId = env->tab_id();
+			const QString correlationId = QString::fromStdString(env->id());
+			QMetaObject::invokeMethod(
+				this,
+				[this, tabId, correlationId]
+				{
+					handleCloseQuery(tabId, correlationId);
+				},
+				Qt::QueuedConnection);
 			return;
 		}
 		if (env->has_set_drag_suppress() || env->has_notify_main_window_reattachment())

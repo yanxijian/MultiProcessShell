@@ -71,6 +71,9 @@ namespace mps::client
 		void applyThemeScheme(mps::theme::Scheme scheme);
 		void requestThemeFromHost(mps::theme::Scheme scheme, qint64 tabId);
 		void onEnvelope(mps::ipc::EnvelopePtr env);
+		/// Phase 1b close-query handling, deferred out of the socket's
+		/// readyRead dispatch (queryClose() may run a modal prompt).
+		void handleCloseQuery(qint64 tabId, const QString& correlationId);
 		void sendHello();
 		void sendHeartbeat();
 		void startHeartbeatTimer();
@@ -109,6 +112,12 @@ namespace mps::client
 		QString m_currentInvokeCorrelationId;
 		qint64 m_currentInvokeTabId = 0;
 		bool m_currentInvokeDeferred = false;
+		/// Phase 1b reentry guard: true while a ContentView::queryClose() call
+		/// is in flight (it may run a modal prompt with a nested event loop).
+		/// A QueryClose envelope arriving in that window answers Deny without
+		/// re-entering the product — the tab stays until the in-flight query
+		/// resolves (and closes then if it answers Allow).
+		bool m_queryCloseInFlight = false;
 		QHash<QString, DeferredInvoke> m_deferredInvokes;
 	};
 } // namespace mps::client
