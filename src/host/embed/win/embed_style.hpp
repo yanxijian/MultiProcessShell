@@ -14,8 +14,11 @@
 
 namespace mps::host::embed
 {
-	/// Style bits a client window must carry after embedding: a WS_CHILD (so
-	/// SetParent parents it into the container) that takes focus via TAB.
+	/// Style bits a client window must carry after embedding: WS_CHILD (so
+	/// SetParent parents it into the container). WS_TABSTOP is set first but
+	/// shares its bit (0x00010000) with WS_MAXIMIZEBOX, which the decoration
+	/// strip below clears — the NET result has no TAB bit. Faithful to the
+	/// pre-extraction code; locked by tests/test_embed_style.cpp.
 	[[nodiscard]] inline LONG_PTR embedStyleBits(LONG_PTR style)
 	{
 		style |= WS_CHILD | WS_TABSTOP;

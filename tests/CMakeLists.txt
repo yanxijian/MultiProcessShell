@@ -1,6 +1,14 @@
 # Protocol / framing unit tests (M0) + detachable tab-strip rule tests.
 # Optional M4b: Python Hello over QLocalServer (needs Qt + Python + protobuf).
 
+add_test(
+  NAME mps_public_header_probe
+  COMMAND ${CMAKE_COMMAND} -DMPS_ROOT=${MPS_ROOT} -P ${CMAKE_CURRENT_SOURCE_DIR}/public_header_probe.cmake
+)
+set_tests_properties(mps_public_header_probe PROPERTIES
+  FIXTURES_SETUP mps_public_headers
+)
+
 add_executable(mps_ipc_tests
   test_frame.cpp
   test_envelope.cpp
