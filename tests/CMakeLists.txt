@@ -187,7 +187,7 @@ if(TARGET Qt6::Core)
 
   target_include_directories(mps_snap_zone_tests
     PRIVATE
-      "${MPS_ROOT}/src/host"
+      "${MPS_ROOT}/src/host_internal"
   )
 
   target_link_libraries(mps_snap_zone_tests
@@ -211,7 +211,7 @@ if(TARGET Qt6::Core)
 
     target_include_directories(mps_embed_style_tests
       PRIVATE
-        "${MPS_ROOT}/src/host"
+        "${MPS_ROOT}/src/host_embed"
     )
 
     target_link_libraries(mps_embed_style_tests

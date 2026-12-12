@@ -1,8 +1,8 @@
 ﻿#include "shell_app.hpp"
 
 #include "embed_container.hpp"
-#include "internal/tab_drag_controller.hpp"
 #include "mps_logging.hpp"
+#include "tab_drag_controller.hpp"
 #include "tab_strip.hpp"
 
 #include <QApplication>

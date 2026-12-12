@@ -2,7 +2,7 @@
 // Locks the exact GWL_STYLE / GWL_EXSTYLE transforms applyEmbed() applies
 // before SetParent — the SetParent order itself is NOT under test here.
 // QtGlobal first: Q_OS_WIN gates both the header and this file's tests.
-#include "embed/win/embed_style.hpp"
+#include "embed_style.hpp"
 
 #include <QtGlobal>
 

@@ -5,13 +5,13 @@ if(MPS_BUILD_SHARED)
     caption_hit_win.hpp
     client_session.cpp
     client_session.hpp
-    internal/drag_snap.cpp
-    internal/drag_snap.hpp
-    internal/snap_zone.hpp
-    internal/tab_drag_controller.cpp
-    internal/tab_drag_controller.hpp
-    internal/tear_out_preview.cpp
-    internal/tear_out_preview.hpp
+    ../host_internal/drag_snap.cpp
+    ../host_internal/drag_snap.hpp
+    ../host_internal/snap_zone.hpp
+    ../host_internal/tab_drag_controller.cpp
+    ../host_internal/tab_drag_controller.hpp
+    ../host_internal/tear_out_preview.cpp
+    ../host_internal/tear_out_preview.hpp
     shell_app.cpp
     shell_app.hpp
     shell_window.cpp
@@ -20,9 +20,9 @@ if(MPS_BUILD_SHARED)
     win_capture.cpp
     win_capture.hpp
     tab_info.hpp
-    embed/win/embed_container.cpp
-    embed/win/embed_container.hpp
-    embed/win/embed_style.hpp
+    ../host_embed/embed_container.cpp
+    ../host_embed/embed_container.hpp
+    ../host_embed/embed_style.hpp
   )
 else()
   add_library(mps_host STATIC
@@ -31,13 +31,13 @@ else()
     caption_hit_win.hpp
     client_session.cpp
     client_session.hpp
-    internal/drag_snap.cpp
-    internal/drag_snap.hpp
-    internal/snap_zone.hpp
-    internal/tab_drag_controller.cpp
-    internal/tab_drag_controller.hpp
-    internal/tear_out_preview.cpp
-    internal/tear_out_preview.hpp
+    ../host_internal/drag_snap.cpp
+    ../host_internal/drag_snap.hpp
+    ../host_internal/snap_zone.hpp
+    ../host_internal/tab_drag_controller.cpp
+    ../host_internal/tab_drag_controller.hpp
+    ../host_internal/tear_out_preview.cpp
+    ../host_internal/tear_out_preview.hpp
     shell_app.cpp
     shell_app.hpp
     shell_window.cpp
@@ -46,9 +46,9 @@ else()
     win_capture.cpp
     win_capture.hpp
     tab_info.hpp
-    embed/win/embed_container.cpp
-    embed/win/embed_container.hpp
-    embed/win/embed_style.hpp
+    ../host_embed/embed_container.cpp
+    ../host_embed/embed_container.hpp
+    ../host_embed/embed_style.hpp
   )
 endif()
 add_library(mps::host ALIAS mps_host)
@@ -58,10 +58,13 @@ target_include_directories(mps_host
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<BUILD_INTERFACE:${MPS_GENERATED_INCLUDE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
-  # Phase 3: the embed implementation headers are library-private (consumers
-  # get the EmbedContainer forward declaration from shell_window.hpp only).
+  # Phase 4-tail: the drag/embed implementation directories live OUTSIDE every
+  # PUBLIC include root (src/host_internal/, src/host_embed/) — consumers
+  # cannot reach them, not even via subpaths. Library sources resolve them
+  # through these PRIVATE entries only.
   PRIVATE
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/embed/win>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../host_internal>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../host_embed>
 )
 
 target_link_libraries(mps_host

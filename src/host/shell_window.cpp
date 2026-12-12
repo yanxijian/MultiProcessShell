@@ -1,8 +1,8 @@
 ﻿#include "shell_window.hpp"
 
 #include "caption_hit_win.hpp"
+#include "drag_snap.hpp"
 #include "embed_container.hpp"
-#include "internal/drag_snap.hpp"
 #include "shell_app.hpp"
 #include "tab_strip.hpp"
 
