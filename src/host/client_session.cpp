@@ -121,7 +121,9 @@ namespace mps::host
 				{
 					markDead();
 				});
-		(void)transitionTo(SessionState::Handshaking);
+		// Re-attach on an already Ready/Dead session is rejected by the table;
+		// only a real Connecting -> Handshaking arms the Hello deadline.
+		const bool enteredHandshaking = transitionTo(SessionState::Handshaking);
 		if (!m_handshakeTimer)
 		{
 			m_handshakeTimer = new QTimer(this);
@@ -129,7 +131,10 @@ namespace mps::host
 			m_handshakeTimer->setInterval(5000);
 			connect(m_handshakeTimer, &QTimer::timeout, this, &ClientSession::onHandshakeTimeout);
 		}
-		m_handshakeTimer->start();
+		if (enteredHandshaking)
+		{
+			m_handshakeTimer->start();
+		}
 	}
 
 	bool ClientSession::transitionTo(SessionState next)
@@ -459,7 +464,16 @@ namespace mps::host
 		{
 			return;
 		}
-		if (env->has_hello() && m_state != SessionState::Ready && m_state != SessionState::Unhealthy)
+		// Dead is terminal: nothing is processed after death — not even Hello
+		// (no HelloAck, no sessionHelloOk) and not MainWindowAdded (no
+		// sessionReady). The socket may still deliver buffered envelopes.
+		if (m_state == SessionState::Dead)
+		{
+			return;
+		}
+		// Hello is accepted only while handshaking. The transition result is
+		// checked: a rejected transition aborts before any Ack or signal.
+		if (env->has_hello() && m_state == SessionState::Handshaking)
 		{
 			if (QString::fromStdString(env->hello().auth_token()) != m_expectedAuthToken)
 			{
@@ -467,7 +481,10 @@ namespace mps::host
 				markDead();
 				return;
 			}
-			(void)transitionTo(SessionState::Ready);
+			if (!transitionTo(SessionState::Ready))
+			{
+				return;
+			}
 			if (m_handshakeTimer)
 			{
 				m_handshakeTimer->stop();
