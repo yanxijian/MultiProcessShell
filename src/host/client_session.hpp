@@ -20,6 +20,29 @@ namespace mps::host
 {
 	class ShellWindow;
 
+	/// Session lifecycle (Phase 1a). Replaces the four booleans
+	/// (m_helloSeen / m_ready / m_dead / m_unhealthy) that could express
+	/// impossible combinations (e.g. dead + ready).
+	///
+	///   Connecting  -> constructed, socket/process not attached yet
+	///   Handshaking -> socket attached, waiting for Hello (5 s timer)
+	///   Ready       -> Hello accepted; channel usable
+	///   Unhealthy   -> heartbeat timeout while Ready (recoverable)
+	///   Dead        -> terminal; never returns to Ready
+	enum class SessionState
+	{
+		Connecting = 0,
+		Handshaking = 1,
+		Ready = 2,
+		Unhealthy = 3,
+		Dead = 4,
+	};
+
+	/// Pure transition table (unit-testable without a live session).
+	/// Allowed: Connecting -> Handshaking/Dead; Handshaking -> Ready/Dead;
+	/// Ready -> Unhealthy/Dead; Unhealthy -> Ready/Dead; Dead -> nothing.
+	[[nodiscard]] MPS_HOST_EXPORT bool isValidSessionTransition(SessionState from, SessionState to);
+
 	class MPS_HOST_EXPORT ClientSession final : public QObject
 	{
 		Q_OBJECT
@@ -35,6 +58,10 @@ namespace mps::host
 		[[nodiscard]] qint64 sessionId() const
 		{
 			return m_sessionId;
+		}
+		[[nodiscard]] SessionState state() const
+		{
+			return m_state;
 		}
 		[[nodiscard]] bool ready() const
 		{
@@ -67,15 +94,15 @@ namespace mps::host
 		}
 		[[nodiscard]] bool isDead() const
 		{
-			return m_dead;
+			return m_state == SessionState::Dead;
 		}
 		[[nodiscard]] bool helloSeen() const
 		{
-			return m_helloSeen;
+			return m_state == SessionState::Ready || m_state == SessionState::Unhealthy;
 		}
 		[[nodiscard]] bool isUnhealthy() const
 		{
-			return m_unhealthy;
+			return m_state == SessionState::Unhealthy;
 		}
 		/// User-confirmed kill of the Client process (M6). Existing sessionDead path cleans tabs.
 		void terminateProcess();
@@ -98,6 +125,9 @@ namespace mps::host
 		void onEnvelope(mps::ipc::EnvelopePtr env);
 		void sendHelloAck();
 		void markDead();
+		/// Apply a lifecycle transition; returns false (and changes nothing)
+		/// when the table rejects it. Dead is terminal.
+		[[nodiscard]] bool transitionTo(SessionState next);
 		void noteHeartbeat();
 		void startHeartbeatWatch();
 		void stopHeartbeatWatch();
@@ -119,10 +149,11 @@ namespace mps::host
 		QString m_endpoint;
 		QString m_requestNewContentViewMethod;
 		QString m_expectedAuthToken;
+		/// Lifecycle state (see SessionState). Owns hello / dead / unhealthy.
+		SessionState m_state = SessionState::Connecting;
+		/// Content surface established (MainWindowAdded). Orthogonal marker
+		/// feeding ready() / sessionReady; not part of the lifecycle enum.
 		bool m_ready = false;
-		bool m_helloSeen = false;
-		bool m_dead = false;
-		bool m_unhealthy = false;
 		bool m_heartbeatNegotiated = false;
 		qint64 m_lastHeartbeatMs = 0;
 		QTimer* m_heartbeatWatch = nullptr;

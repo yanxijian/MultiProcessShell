@@ -20,6 +20,24 @@ namespace mps::host
 		qint64 g_nextSessionId = 1;
 	}
 
+	bool isValidSessionTransition(SessionState from, SessionState to)
+	{
+		switch (from)
+		{
+		case SessionState::Connecting:
+			return to == SessionState::Handshaking || to == SessionState::Dead;
+		case SessionState::Handshaking:
+			return to == SessionState::Ready || to == SessionState::Dead;
+		case SessionState::Ready:
+			return to == SessionState::Unhealthy || to == SessionState::Dead;
+		case SessionState::Unhealthy:
+			return to == SessionState::Ready || to == SessionState::Dead;
+		case SessionState::Dead:
+			return false; // Terminal: no transition out, never back to Ready.
+		}
+		return false;
+	}
+
 	ClientSession::ClientSession(int instanceIndex, QString endpoint, QString requestNewContentViewMethod, QObject* parent)
 		: QObject(parent)
 		, m_instanceIndex(instanceIndex)
@@ -103,6 +121,7 @@ namespace mps::host
 				{
 					markDead();
 				});
+		(void)transitionTo(SessionState::Handshaking);
 		if (!m_handshakeTimer)
 		{
 			m_handshakeTimer = new QTimer(this);
@@ -113,9 +132,19 @@ namespace mps::host
 		m_handshakeTimer->start();
 	}
 
+	bool ClientSession::transitionTo(SessionState next)
+	{
+		if (!isValidSessionTransition(m_state, next))
+		{
+			return false;
+		}
+		m_state = next;
+		return true;
+	}
+
 	void ClientSession::onHandshakeTimeout()
 	{
-		if (!m_helloSeen)
+		if (m_state == SessionState::Handshaking)
 		{
 			qWarning("ClientSession %lld: Hello timeout", static_cast<long long>(m_sessionId));
 			markDead();
@@ -124,11 +153,10 @@ namespace mps::host
 
 	void ClientSession::markDead()
 	{
-		if (m_dead)
+		if (!transitionTo(SessionState::Dead))
 		{
 			return;
 		}
-		m_dead = true;
 		if (m_handshakeTimer)
 		{
 			m_handshakeTimer->stop();
@@ -229,7 +257,7 @@ namespace mps::host
 
 	void ClientSession::terminateProcess()
 	{
-		if (m_dead)
+		if (m_state == SessionState::Dead)
 		{
 			return;
 		}
@@ -246,16 +274,15 @@ namespace mps::host
 	void ClientSession::noteHeartbeat()
 	{
 		m_lastHeartbeatMs = QDateTime::currentMSecsSinceEpoch();
-		if (m_unhealthy)
+		if (transitionTo(SessionState::Ready))
 		{
-			m_unhealthy = false;
 			emit sessionHealthy(this);
 		}
 	}
 
 	void ClientSession::startHeartbeatWatch()
 	{
-		if (!m_heartbeatNegotiated || m_dead)
+		if (!m_heartbeatNegotiated || m_state == SessionState::Dead)
 		{
 			return;
 		}
@@ -279,15 +306,17 @@ namespace mps::host
 
 	void ClientSession::onHeartbeatWatchTick()
 	{
-		if (m_dead || !m_heartbeatNegotiated || m_unhealthy)
+		if (m_state != SessionState::Ready || !m_heartbeatNegotiated)
 		{
 			return;
 		}
 		const qint64 now = QDateTime::currentMSecsSinceEpoch();
 		if (mps::ipc::isHeartbeatTimedOut(m_lastHeartbeatMs, now))
 		{
-			m_unhealthy = true;
-			emit sessionUnhealthy(this);
+			if (transitionTo(SessionState::Unhealthy))
+			{
+				emit sessionUnhealthy(this);
+			}
 		}
 	}
 
@@ -312,7 +341,7 @@ namespace mps::host
 
 	void ClientSession::requestCreateContentView(qint64 tabId, const QString& title)
 	{
-		if (m_dead || !m_channel)
+		if (m_state == SessionState::Dead || !m_channel)
 		{
 			return;
 		}
@@ -325,7 +354,7 @@ namespace mps::host
 
 	void ClientSession::requestActivate(qint64 tabId)
 	{
-		if (m_dead || !m_channel)
+		if (m_state == SessionState::Dead || !m_channel)
 		{
 			return;
 		}
@@ -337,7 +366,7 @@ namespace mps::host
 
 	void ClientSession::requestClose(qint64 tabId)
 	{
-		if (m_dead || !m_channel)
+		if (m_state == SessionState::Dead || !m_channel)
 		{
 			return;
 		}
@@ -349,7 +378,7 @@ namespace mps::host
 
 	void ClientSession::notifyReattachment(qint64 shellId)
 	{
-		if (m_dead || !m_channel)
+		if (m_state == SessionState::Dead || !m_channel)
 		{
 			return;
 		}
@@ -361,7 +390,7 @@ namespace mps::host
 
 	void ClientSession::setDragSuppress(bool on)
 	{
-		if (m_dead || !m_channel)
+		if (m_state == SessionState::Dead || !m_channel)
 		{
 			return;
 		}
@@ -373,7 +402,7 @@ namespace mps::host
 
 	void ClientSession::pushThemeScheme(const QByteArray& params)
 	{
-		if (m_dead || !m_channel)
+		if (m_state == SessionState::Dead || !m_channel)
 		{
 			return;
 		}
@@ -386,7 +415,7 @@ namespace mps::host
 
 	void ClientSession::sendInvoke(const QString& method, const QByteArray& params, qint64 tabId, InvokeCallback callback)
 	{
-		if (m_dead || !m_channel || method.isEmpty())
+		if (m_state == SessionState::Dead || !m_channel || method.isEmpty())
 		{
 			if (callback)
 			{
@@ -430,7 +459,7 @@ namespace mps::host
 		{
 			return;
 		}
-		if (env->has_hello() && !m_helloSeen)
+		if (env->has_hello() && m_state != SessionState::Ready && m_state != SessionState::Unhealthy)
 		{
 			if (QString::fromStdString(env->hello().auth_token()) != m_expectedAuthToken)
 			{
@@ -438,7 +467,7 @@ namespace mps::host
 				markDead();
 				return;
 			}
-			m_helloSeen = true;
+			(void)transitionTo(SessionState::Ready);
 			if (m_handshakeTimer)
 			{
 				m_handshakeTimer->stop();
@@ -451,7 +480,7 @@ namespace mps::host
 		// Nothing but Hello is trusted before the token check. Previously a local
 		// process could attach to a half-open session and drive embedding with
 		// MainWindowAdded/SubWindowAdded before authenticating.
-		if (!m_helloSeen)
+		if (m_state == SessionState::Connecting || m_state == SessionState::Handshaking)
 		{
 			qWarning("ClientSession %lld: message before Hello, closing", static_cast<long long>(m_sessionId));
 			markDead();
