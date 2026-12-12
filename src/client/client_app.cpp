@@ -423,10 +423,23 @@ namespace mps::client
 		}
 		if (env->has_query_close_sub_window())
 		{
+			// Phase 1b: the framework only understands Allow / Deny. Deny covers
+			// "user cancelled" and "save failed" alike; the product has already
+			// surfaced the reason. On Deny the tab stays (accept=false, no close).
+			// A missing view is NOT a rejection: default Allow, no null deref.
+			ContentView* view = m_views.value(env->tab_id(), nullptr);
+			if (!view)
+			{
+				view = m_active;
+			}
+			const CloseDecision decision = view ? view->queryClose() : CloseDecision::Allow;
 			auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch(), env->tab_id());
-			res->mutable_query_close_sub_window_result()->set_accept(true);
+			res->mutable_query_close_sub_window_result()->set_accept(decision == CloseDecision::Allow);
 			m_channel->send(res);
-			closeView(env->tab_id());
+			if (decision == CloseDecision::Allow)
+			{
+				closeView(env->tab_id());
+			}
 			return;
 		}
 		if (env->has_set_drag_suppress() || env->has_notify_main_window_reattachment())

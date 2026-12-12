@@ -111,6 +111,39 @@ if(TARGET mps::client AND TARGET mps::host)
   endif()
 endif()
 
+# Phase 1b lock: QueryCloseSubWindow honors ContentView::queryClose() — Deny
+# keeps the tab, Allow closes it, an unknown tab defaults to Allow. Loopback
+# QLocalServer pairs only — no QProcess (offscreen platform pinned in main()).
+if(TARGET mps::client)
+  add_executable(mps_query_close_tests
+    test_query_close.cpp
+  )
+
+  target_link_libraries(mps_query_close_tests
+    PRIVATE
+      mps::client
+      GTest::gtest
+      Qt6::Core
+      Qt6::Network
+      Qt6::Widgets
+  )
+  set_target_properties(mps_query_close_tests PROPERTIES AUTOMOC ON)
+
+  if(WIN32 AND MPS_BUILD_SHARED)
+    add_custom_command(TARGET mps_query_close_tests POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mps_client> $<TARGET_FILE_DIR:mps_query_close_tests>
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mps_ipc_qt> $<TARGET_FILE_DIR:mps_query_close_tests>
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mps_ipc> $<TARGET_FILE_DIR:mps_query_close_tests>
+      COMMENT "Copy mps_* DLLs beside mps_query_close_tests"
+      VERBATIM
+    )
+    mps_copy_protobuf_runtime(mps_query_close_tests)
+    gtest_discover_tests(mps_query_close_tests DISCOVERY_MODE PRE_TEST)
+  else()
+    gtest_discover_tests(mps_query_close_tests)
+  endif()
+endif()
+
 # Pure geometry rule tests for the frameless caption hit module
 # (QtCore + GTest only — no Host, no widgets, no windows.h).
 # Guarded like mps_tests_m4b_hello: the no-Qt protocol job configures tests

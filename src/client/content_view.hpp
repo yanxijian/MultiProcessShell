@@ -11,6 +11,16 @@
 
 namespace mps::client
 {
+	/// Close decision returned by ContentView::queryClose() (Phase 1b).
+	/// The framework never interprets WHY a view denies: "user cancelled" and
+	/// "save failed" are both plain Deny — the product has already surfaced the
+	/// reason before returning. There is deliberately no third state.
+	enum class CloseDecision
+	{
+		Allow,
+		Deny,
+	};
+
 	/// Abstract content surface owned by ClientApp (NOT a QWidget subclass — composition).
 	class ContentView
 	{
@@ -30,8 +40,22 @@ namespace mps::client
 		virtual void applyTheme(mps::theme::Scheme)
 		{
 		}
+		/// Close gate (Phase 1b): the Host asks before closing a tab. Default:
+		/// Allow. The product may prompt / save here; returning Deny keeps the
+		/// Host tab (the framework answers accept=false and closes nothing).
+		/// Runs on the GUI thread inside envelope dispatch — keep it quick or
+		/// defer the decision inside the product.
+		[[nodiscard]] virtual CloseDecision queryClose()
+		{
+			return CloseDecision::Allow;
+		}
 		/// Optional document open (Volition / product Clients). Default: unsupported.
-		virtual bool openDocument(const QString& /*path*/)
+		/// Deprecated (Phase 1b): openDocument is a product concept living on a
+		/// framework type. Volition already opens through Invoke + its own
+		/// OpenResult; do not add a saveDocument sibling. Do not call from new code.
+		[[deprecated(
+			"openDocument is a product concept on a framework type; drive opens through the Invoke channel")]] [[nodiscard]] virtual bool
+		openDocument(const QString& /*path*/)
 		{
 			return false;
 		}
