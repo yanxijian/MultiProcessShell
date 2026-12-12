@@ -16,6 +16,7 @@ if(MPS_BUILD_SHARED)
     shell_app.hpp
     shell_window.cpp
     shell_window.hpp
+    shell_window_tabs.cpp
     theme_origin.hpp
     win_capture.cpp
     win_capture.hpp
@@ -42,6 +43,7 @@ else()
     shell_app.hpp
     shell_window.cpp
     shell_window.hpp
+    shell_window_tabs.cpp
     theme_origin.hpp
     win_capture.cpp
     win_capture.hpp
