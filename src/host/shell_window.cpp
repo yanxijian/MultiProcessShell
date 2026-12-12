@@ -1,6 +1,8 @@
 ﻿#include "shell_window.hpp"
 
 #include "caption_hit_win.hpp"
+#include "embed_container.hpp"
+#include "internal/drag_snap.hpp"
 #include "shell_app.hpp"
 #include "tab_strip.hpp"
 
@@ -2595,7 +2597,7 @@ namespace mps::host
 					m_app->endTabDrag(/*tearOrMerge=*/false);
 				}
 			}
-			else if (!cancelled && m_app && m_app->dragSnapZoneAt(releasePos).zone == snap::Zone::Maximize)
+			else if (!cancelled && m_app && drag::dragSnapZoneAt(releasePos).zone == snap::Zone::Maximize)
 			{
 				m_app->noteTearOutMaximizeNext();
 				m_app->endTabDrag(/*tearOrMerge=*/true);

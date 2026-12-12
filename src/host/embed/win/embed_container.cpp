@@ -1,5 +1,7 @@
 ﻿#include "embed_container.hpp"
 
+#include "embed_style.hpp"
+#include "mps_logging.hpp"
 #include "win_capture.hpp"
 
 #include <QResizeEvent>
@@ -303,14 +305,11 @@ namespace mps::host
 		//-ization scoped to this container only; see ensureNativeHostWindow().
 		const HWND host = static_cast<HWND>(ensureNativeHostWindow());
 		const HWND child = reinterpret_cast<HWND>(m_clientWid);
-		LONG_PTR style = GetWindowLongPtrW(child, GWL_STYLE);
-		style |= WS_CHILD | WS_TABSTOP;
-		style &= ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_DLGFRAME);
-		SetWindowLongPtrW(child, GWL_STYLE, style);
-
-		LONG_PTR ex = GetWindowLongPtrW(child, GWL_EXSTYLE);
-		ex &= ~(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_DLGMODALFRAME | WS_EX_STATICEDGE | WS_EX_TOOLWINDOW);
-		SetWindowLongPtrW(child, GWL_EXSTYLE, ex);
+		// Phase 3: the bit contract lives in the pure, unit-tested
+		// embed_style.hpp helpers. SetParent order is unchanged.
+		qCDebug(mps::log::embed, "applyEmbed: child=%p host=%p", static_cast<void*>(child), static_cast<void*>(host));
+		SetWindowLongPtrW(child, GWL_STYLE, embed::embedStyleBits(GetWindowLongPtrW(child, GWL_STYLE)));
+		SetWindowLongPtrW(child, GWL_EXSTYLE, embed::embedExStyleBits(GetWindowLongPtrW(child, GWL_EXSTYLE)));
 
 		SetParent(child, host);
 		SetWindowPos(child, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);

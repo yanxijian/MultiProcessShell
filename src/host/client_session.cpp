@@ -2,6 +2,7 @@
 
 #include "envelope_builder.hpp"
 #include "heartbeat_policy.hpp"
+#include "mps_logging.hpp"
 #include "theme_scheme.hpp"
 
 #include <QCoreApplication>
@@ -80,8 +81,8 @@ namespace mps::host
 		connect(m_process, &QProcess::errorOccurred, this,
 				[this](QProcess::ProcessError err)
 				{
-					qWarning("Client process error %d: %s (exe=%s)", static_cast<int>(err), qPrintable(m_process->errorString()),
-							 qPrintable(m_process->program()));
+					qCWarning(mps::log::session, "Client process error %d: %s (exe=%s)", static_cast<int>(err),
+							  qPrintable(m_process->errorString()), qPrintable(m_process->program()));
 					if (err == QProcess::FailedToStart)
 					{
 						markDead();
@@ -151,7 +152,7 @@ namespace mps::host
 	{
 		if (m_state == SessionState::Handshaking)
 		{
-			qWarning("ClientSession %lld: Hello timeout", static_cast<long long>(m_sessionId));
+			qCWarning(mps::log::session, "ClientSession %lld: Hello timeout", static_cast<long long>(m_sessionId));
 			markDead();
 		}
 	}
@@ -477,7 +478,7 @@ namespace mps::host
 		{
 			if (QString::fromStdString(env->hello().auth_token()) != m_expectedAuthToken)
 			{
-				qWarning("ClientSession %lld: invalid Hello token", static_cast<long long>(m_sessionId));
+				qCWarning(mps::log::session, "ClientSession %lld: invalid Hello token", static_cast<long long>(m_sessionId));
 				markDead();
 				return;
 			}
@@ -499,7 +500,7 @@ namespace mps::host
 		// MainWindowAdded/SubWindowAdded before authenticating.
 		if (m_state == SessionState::Connecting || m_state == SessionState::Handshaking)
 		{
-			qWarning("ClientSession %lld: message before Hello, closing", static_cast<long long>(m_sessionId));
+			qCWarning(mps::log::session, "ClientSession %lld: message before Hello, closing", static_cast<long long>(m_sessionId));
 			markDead();
 			return;
 		}

@@ -2,7 +2,6 @@
 #define __MPS_HOST_SHELL_WINDOW_H__
 
 #include "caption_hit.hpp"
-#include "embed_container.hpp"
 #include "tab_info.hpp"
 
 #include <QFrame>
@@ -22,6 +21,7 @@
 namespace mps::host
 {
 	class ClientSession;
+	class EmbedContainer;
 	class ShellApp;
 
 	class TabButton final : public QFrame

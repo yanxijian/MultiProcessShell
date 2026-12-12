@@ -3,9 +3,6 @@
 
 #include "client_session.hpp"
 #include "shell_window.hpp"
-#include "snap_zone.hpp"
-#include "tab_drag_controller.hpp"
-#include "tear_out_preview.hpp"
 #include "theme_origin.hpp"
 #include "theme_scheme.hpp"
 
@@ -59,45 +56,20 @@ namespace mps::host
 		void clearAllDropIndicators();
 		void beginTabDrag(ShellWindow* source, qint64 tabId, QPoint localHotSpot = {});
 		void noteTabDragDropHandled();
-		[[nodiscard]] bool isTabDragDropHandled() const
-		{
-			return m_drag->m_dragDropHandled;
-		}
-		[[nodiscard]] bool isTearOutDetached() const
-		{
-			return m_drag->m_tearOutDetached;
-		}
-		[[nodiscard]] bool isTabDragActive() const
-		{
-			return m_drag->m_dragActive;
-		}
-		[[nodiscard]] qint64 dragTabId() const
-		{
-			return m_drag->m_dragTabId;
-		}
+		[[nodiscard]] bool isTabDragDropHandled() const;
+		[[nodiscard]] bool isTearOutDetached() const;
+		[[nodiscard]] bool isTabDragActive() const;
+		[[nodiscard]] qint64 dragTabId() const;
 		/// Sole-Client tear-out moves the real shell; the Client tab stays visible.
-		[[nodiscard]] bool isDragMoveWholeShell() const
-		{
-			return m_drag->m_dragMoveWholeShell;
-		}
-		[[nodiscard]] ShellWindow* dragSourceWindow() const
-		{
-			return m_drag->m_dragSource;
-		}
+		[[nodiscard]] bool isDragMoveWholeShell() const;
+		[[nodiscard]] ShellWindow* dragSourceWindow() const;
 		[[nodiscard]] bool consumeDragCancelled();
 		[[nodiscard]] bool isDragAutoMerged() const;
 		[[nodiscard]] bool isAutoMergeAnimating() const;
 		[[nodiscard]] bool shouldSuppressTearOutAt(QPoint globalPos) const;
 		[[nodiscard]] bool isReleaseOverWindowButtons(QPoint globalPos) const;
 		[[nodiscard]] QRect tearOutPreviewGeometry() const;
-		[[nodiscard]] QPixmap tabDragFacePixmap() const
-		{
-			return m_drag->m_tabDragFace;
-		}
-		/// Live snap-zone probe for drag release positions (drag-to-top maximize).
-		/// Merging into another shell's strip always wins over snapping — callers
-		/// that already resolved a strip target must not consult this.
-		[[nodiscard]] snap::Result dragSnapZoneAt(QPoint globalPos) const;
+		[[nodiscard]] QPixmap tabDragFacePixmap() const;
 		/// Ask that the next tearOutTab() create its shell maximized (released in a
 		/// snap zone).
 		void noteTearOutMaximizeNext();

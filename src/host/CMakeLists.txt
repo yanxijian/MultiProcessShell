@@ -5,20 +5,24 @@ if(MPS_BUILD_SHARED)
     caption_hit_win.hpp
     client_session.cpp
     client_session.hpp
+    internal/drag_snap.cpp
+    internal/drag_snap.hpp
+    internal/snap_zone.hpp
+    internal/tab_drag_controller.cpp
+    internal/tab_drag_controller.hpp
+    internal/tear_out_preview.cpp
+    internal/tear_out_preview.hpp
     shell_app.cpp
     shell_app.hpp
     shell_window.cpp
     shell_window.hpp
-    tab_drag_controller.cpp
-    tab_drag_controller.hpp
-    tear_out_preview.cpp
-    tear_out_preview.hpp
     theme_origin.hpp
     win_capture.cpp
     win_capture.hpp
     tab_info.hpp
     embed/win/embed_container.cpp
     embed/win/embed_container.hpp
+    embed/win/embed_style.hpp
   )
 else()
   add_library(mps_host STATIC
@@ -27,20 +31,24 @@ else()
     caption_hit_win.hpp
     client_session.cpp
     client_session.hpp
+    internal/drag_snap.cpp
+    internal/drag_snap.hpp
+    internal/snap_zone.hpp
+    internal/tab_drag_controller.cpp
+    internal/tab_drag_controller.hpp
+    internal/tear_out_preview.cpp
+    internal/tear_out_preview.hpp
     shell_app.cpp
     shell_app.hpp
     shell_window.cpp
     shell_window.hpp
-    tab_drag_controller.cpp
-    tab_drag_controller.hpp
-    tear_out_preview.cpp
-    tear_out_preview.hpp
     theme_origin.hpp
     win_capture.cpp
     win_capture.hpp
     tab_info.hpp
     embed/win/embed_container.cpp
     embed/win/embed_container.hpp
+    embed/win/embed_style.hpp
   )
 endif()
 add_library(mps::host ALIAS mps_host)
@@ -48,9 +56,12 @@ add_library(mps::host ALIAS mps_host)
 target_include_directories(mps_host
   PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/embed/win>
     $<BUILD_INTERFACE:${MPS_GENERATED_INCLUDE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+  # Phase 3: the embed implementation headers are library-private (consumers
+  # get the EmbedContainer forward declaration from shell_window.hpp only).
+  PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/embed/win>
 )
 
 target_link_libraries(mps_host

@@ -1,6 +1,7 @@
 ﻿#include "envelope_channel.hpp"
 
 #include "envelope_codec.hpp"
+#include "mps_logging.hpp"
 
 #include <QDebug>
 #include <QIODevice>
@@ -93,7 +94,8 @@ namespace mps::ipc
 		constexpr std::size_t kMaxBufferedBytes = static_cast<std::size_t>(kMaxFramePayloadBytes) + 4u;
 		if (m_decoder.bufferedSize() + static_cast<std::size_t>(chunk.size()) > kMaxBufferedBytes)
 		{
-			qWarning("EnvelopeChannel: receive buffer exceeded %llu bytes, closing", static_cast<unsigned long long>(kMaxBufferedBytes));
+			qCWarning(mps::log::ipc, "EnvelopeChannel: receive buffer exceeded %llu bytes, closing",
+					  static_cast<unsigned long long>(kMaxBufferedBytes));
 			m_decoder.reset();
 			if (m_device->isOpen())
 			{

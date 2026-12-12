@@ -2,12 +2,16 @@ if(MPS_BUILD_SHARED)
   add_library(mps_ipc_qt SHARED
     envelope_channel.cpp
     envelope_channel.hpp
+    mps_logging.cpp
+    mps_logging.hpp
     theme_scheme.hpp
   )
 else()
   add_library(mps_ipc_qt STATIC
     envelope_channel.cpp
     envelope_channel.hpp
+    mps_logging.cpp
+    mps_logging.hpp
     theme_scheme.hpp
   )
 endif()

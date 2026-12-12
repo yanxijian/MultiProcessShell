@@ -2,6 +2,7 @@
 
 #include "envelope_builder.hpp"
 #include "heartbeat_policy.hpp"
+#include "mps_logging.hpp"
 #include "theme_scheme.hpp"
 
 #include <QApplication>
@@ -165,7 +166,7 @@ namespace mps::client
 		{
 			m_handshakeTimer->stop();
 		}
-		qWarning("ClientApp connection failed: %s", qPrintable(reason));
+		qCWarning(mps::log::session, "ClientApp connection failed: %s", qPrintable(reason));
 		emit connectionFailed(reason);
 	}
 
@@ -258,7 +259,7 @@ namespace mps::client
 	{
 		if (!m_factory)
 		{
-			qWarning("ClientApp: ContentViewFactory is empty");
+			qCWarning(mps::log::session, "ClientApp: ContentViewFactory is empty");
 			return;
 		}
 #ifdef Q_OS_WIN
@@ -269,7 +270,7 @@ namespace mps::client
 		std::unique_ptr<ContentView> owned = m_factory(tabId, title);
 		if (!owned)
 		{
-			qWarning("ClientApp: ContentViewFactory returned null for tabId=%lld", static_cast<long long>(tabId));
+			qCWarning(mps::log::session, "ClientApp: ContentViewFactory returned null for tabId=%lld", static_cast<long long>(tabId));
 			return;
 		}
 		ContentView* view = owned.get();
@@ -301,7 +302,7 @@ namespace mps::client
 		QWidget* w = view->widget();
 		if (!w)
 		{
-			qWarning("ClientApp: content view widget is null for tabId=%lld", static_cast<long long>(tabId));
+			qCWarning(mps::log::session, "ClientApp: content view widget is null for tabId=%lld", static_cast<long long>(tabId));
 			return;
 		}
 

@@ -193,6 +193,29 @@ if(TARGET Qt6::Core)
   else()
     gtest_discover_tests(mps_snap_zone_tests)
   endif()
+
+  # Phase 3: embed style-bit contract as pure functions (Win32 constants,
+  # no HWND). Windows only, like the embed implementation itself.
+  if(WIN32)
+    add_executable(mps_embed_style_tests
+      test_embed_style.cpp
+    )
+
+    target_include_directories(mps_embed_style_tests
+      PRIVATE
+        "${MPS_ROOT}/src/host"
+    )
+
+    target_link_libraries(mps_embed_style_tests
+      PRIVATE
+        Qt6::Core
+        GTest::gtest_main
+    )
+
+    # Same discovery caveat as the other Windows shared-build tests: the
+    # discovery exe needs the Qt runtime, only resolvable at ctest time.
+    gtest_discover_tests(mps_embed_style_tests DISCOVERY_MODE PRE_TEST)
+  endif()
 endif()
 
 # Theme wire protocol mapping (Phase B3): light/dark/hc/system acceptance and

@@ -1,5 +1,7 @@
 ﻿#include "tab_drag_controller.hpp"
 
+#include "drag_snap.hpp"
+#include "embed_container.hpp"
 #include "shell_app.hpp"
 #include "tab_strip.hpp"
 
@@ -331,7 +333,7 @@ namespace mps::host
 					// Dragged to the screen's top edge: maximize (Aero-snap style).
 					// Strip merge (resolved above) always wins over snapping.
 					if (m_dragSource && m_app->shellStillAlive(m_dragSource)
-						&& m_app->dragSnapZoneAt(releasePos).zone == snap::Zone::Maximize)
+						&& drag::dragSnapZoneAt(releasePos).zone == snap::Zone::Maximize)
 					{
 						m_app->clearAllDropIndicators();
 						m_app->clearAllTabYieldPreviews();
@@ -794,7 +796,7 @@ namespace mps::host
 		// cursor. Whole-shell drags are always detached: they snap too.
 		if (m_tearOutDetached)
 		{
-			const snap::Result snapZone = m_app->tabDropZoneShellAtGlobal(g) != nullptr ? snap::Result{} : m_app->dragSnapZoneAt(g);
+			const snap::Result snapZone = m_app->tabDropZoneShellAtGlobal(g) != nullptr ? snap::Result{} : drag::dragSnapZoneAt(g);
 			if (snapZone.zone == snap::Zone::Maximize)
 			{
 				m_snapPreview->showAt(snapZone.targetRect);

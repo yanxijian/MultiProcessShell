@@ -1,5 +1,8 @@
 ﻿#include "shell_app.hpp"
 
+#include "embed_container.hpp"
+#include "internal/tab_drag_controller.hpp"
+#include "mps_logging.hpp"
 #include "tab_strip.hpp"
 
 #include <QApplication>
@@ -47,7 +50,7 @@ namespace mps::host
 		QLocalServer::removeServer(m_endpoint);
 		if (!m_server->listen(m_endpoint))
 		{
-			qWarning("Failed to listen on %s", qPrintable(m_endpoint));
+			qCWarning(mps::log::ipc, "Failed to listen on %s", qPrintable(m_endpoint));
 		}
 		connect(m_server, &QLocalServer::newConnection, this, &ShellApp::onNewConnection);
 
@@ -316,7 +319,7 @@ namespace mps::host
 		}
 		if (clientExe.isEmpty())
 		{
-			qWarning("ShellApp: no Client executable to launch");
+			qCWarning(mps::log::session, "ShellApp: no Client executable to launch");
 			emit clientLaunchFailed(appName, QStringLiteral("no client executable configured"));
 			return;
 		}
@@ -921,19 +924,41 @@ namespace mps::host
 		return m_drag->previewZoneShellAtGlobal();
 	}
 
-	snap::Result ShellApp::dragSnapZoneAt(QPoint globalPos) const
+	// Phase 3: drag-state accessors moved out of the public header (the
+	// inline bodies needed the complete TabDragController type).
+	bool ShellApp::isTabDragDropHandled() const
 	{
-		// Aero-snap style probe for drags that run inside the OLE DoDragDrop
-		// loop, where the system never performs its own snap. Strip merge
-		// always wins — callers resolve merge targets first.
-		const QScreen* screen = QGuiApplication::screenAt(globalPos);
-		if (!screen)
-		{
-			return {};
-		}
-		// Native Aero arms at ~1px; a few px makes the zone forgiving.
-		constexpr int kSnapEdgeThickness = 12;
-		return snap::zoneAt(globalPos, screen->availableGeometry(), kSnapEdgeThickness);
+		return m_drag->m_dragDropHandled;
+	}
+
+	bool ShellApp::isTearOutDetached() const
+	{
+		return m_drag->m_tearOutDetached;
+	}
+
+	bool ShellApp::isTabDragActive() const
+	{
+		return m_drag->m_dragActive;
+	}
+
+	qint64 ShellApp::dragTabId() const
+	{
+		return m_drag->m_dragTabId;
+	}
+
+	bool ShellApp::isDragMoveWholeShell() const
+	{
+		return m_drag->m_dragMoveWholeShell;
+	}
+
+	ShellWindow* ShellApp::dragSourceWindow() const
+	{
+		return m_drag->m_dragSource;
+	}
+
+	QPixmap ShellApp::tabDragFacePixmap() const
+	{
+		return m_drag->m_tabDragFace;
 	}
 
 	bool ShellApp::shouldSuppressTearOutAt(QPoint globalPos) const

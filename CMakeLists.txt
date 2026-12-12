@@ -167,9 +167,7 @@ if(MPS_INSTALL)
       DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
       FILES_MATCHING PATTERN "*.hpp"
       PATTERN "embed" EXCLUDE
-    )
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/host/embed/win/embed_container.hpp"
-      DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+      PATTERN "internal" EXCLUDE
     )
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/client/"
       DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
