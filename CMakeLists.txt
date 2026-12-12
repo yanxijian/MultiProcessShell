@@ -87,6 +87,12 @@ if(MPS_BUILD_SRC OR MPS_BUILD_DEMOS)
   add_subdirectory(src/ipc_qt)
   add_subdirectory(src/host)
   add_subdirectory(src/client)
+
+  # Phase 0: core library link-line guard (dependency law). Reads the real
+  # target_link_libraries() arguments, so comments are never matched; demos/
+  # and tests/ are not core targets and are exempt by construction.
+  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCoreLinkDependencies.cmake)
+  mps_assert_core_links_isolated()
 endif()
 
 if(MPS_BUILD_DEMOS)

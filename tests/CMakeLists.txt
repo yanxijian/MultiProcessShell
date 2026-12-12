@@ -75,6 +75,42 @@ if(TARGET mps::host)
   endif()
 endif()
 
+# Phase 0 lock: framework-reserved Invoke methods ("theme.set",
+# "shell.set_tab_title") are handled by the framework and never reach the
+# product InvokeHandler. Loopback QLocalServer pairs only — no QProcess, no
+# real client executable (offscreen platform is pinned in main()).
+if(TARGET mps::client AND TARGET mps::host)
+  add_executable(mps_reserved_methods_tests
+    test_client_reserved_methods.cpp
+  )
+
+  target_link_libraries(mps_reserved_methods_tests
+    PRIVATE
+      mps::client
+      mps::host
+      GTest::gtest
+      Qt6::Core
+      Qt6::Network
+      Qt6::Widgets
+  )
+  set_target_properties(mps_reserved_methods_tests PROPERTIES AUTOMOC ON)
+
+  if(WIN32 AND MPS_BUILD_SHARED)
+    add_custom_command(TARGET mps_reserved_methods_tests POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mps_host> $<TARGET_FILE_DIR:mps_reserved_methods_tests>
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mps_client> $<TARGET_FILE_DIR:mps_reserved_methods_tests>
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mps_ipc_qt> $<TARGET_FILE_DIR:mps_reserved_methods_tests>
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mps_ipc> $<TARGET_FILE_DIR:mps_reserved_methods_tests>
+      COMMENT "Copy mps_* DLLs beside mps_reserved_methods_tests"
+      VERBATIM
+    )
+    mps_copy_protobuf_runtime(mps_reserved_methods_tests)
+    gtest_discover_tests(mps_reserved_methods_tests DISCOVERY_MODE PRE_TEST)
+  else()
+    gtest_discover_tests(mps_reserved_methods_tests)
+  endif()
+endif()
+
 # Pure geometry rule tests for the frameless caption hit module
 # (QtCore + GTest only — no Host, no widgets, no windows.h).
 # Guarded like mps_tests_m4b_hello: the no-Qt protocol job configures tests
