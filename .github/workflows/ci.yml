@@ -116,8 +116,6 @@ jobs:
   windows-qt:
     name: Windows MSVC + Qt (Demo + tests)
     runs-on: windows-latest
-    env:
-      SCCACHE_GHA_ENABLED: "true"
     steps:
       - name: Checkout MultiProcessShell
         uses: actions/checkout@v7
@@ -145,8 +143,6 @@ jobs:
         with:
           arch: x64
       - uses: seanmiddleditch/gha-setup-ninja@v6
-      - name: Enable sccache
-        uses: mozilla-actions/sccache-action@v0.0.9
       - name: Install Python protobuf
         working-directory: MultiProcessShell
         shell: pwsh
@@ -192,7 +188,7 @@ jobs:
         run: |
           where cl
           where ninja
-          python scripts\build_repo.py --test -D MPS_DEV_EMBED_QTE=ON -D MPS_DEV_EMBED_QFR=ON -D MPS_INSTALL=OFF -D CMAKE_C_COMPILER_LAUNCHER=sccache -D CMAKE_CXX_COMPILER_LAUNCHER=sccache -D CMAKE_POLICY_DEFAULT_CMP0141=NEW -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -D MPS_ABSEIL_PIN_PREFIX=%GITHUB_WORKSPACE%/AbseilPin/prefix/20260107.1
+          python scripts\build_repo.py --test -D MPS_DEV_EMBED_QTE=ON -D MPS_DEV_EMBED_QFR=ON -D MPS_INSTALL=OFF -D MPS_ABSEIL_PIN_PREFIX=%GITHUB_WORKSPACE%/AbseilPin/prefix/20260107.1
       - name: Verify single pin abseil beside demos
         working-directory: MultiProcessShell
         shell: pwsh
