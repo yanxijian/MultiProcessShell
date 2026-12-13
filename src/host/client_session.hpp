@@ -38,6 +38,15 @@ namespace mps::host
 		Dead = 4,
 	};
 
+	/// True when a tab whose Client is in this state may still be migrated
+	/// (SetParent'd) across shells. Unhealthy/Dead must not be reparented: the
+	/// Client's UI thread is hung/dead and a synchronous SetParent could block
+	/// the Host thread.
+	[[nodiscard]] inline bool canMigrateTab(SessionState state)
+	{
+		return state != SessionState::Unhealthy && state != SessionState::Dead;
+	}
+
 	/// Pure transition table (unit-testable without a live session).
 	/// Allowed: Connecting -> Handshaking/Dead; Handshaking -> Ready/Dead;
 	/// Ready -> Unhealthy/Dead; Unhealthy -> Ready/Dead; Dead -> nothing.

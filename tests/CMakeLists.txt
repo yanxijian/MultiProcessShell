@@ -45,6 +45,7 @@ add_executable(mps_tab_strip_tests
   test_tab_strip_lifecycle.cpp
   test_tab_embed_map.cpp
   test_heartbeat_policy.cpp
+  test_drag_hit.cpp
 )
 
 target_link_libraries(mps_tab_strip_tests

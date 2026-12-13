@@ -1,5 +1,6 @@
 ﻿#include "shell_app.hpp"
 
+#include "drag_hit.hpp"
 #include "embed_container.hpp"
 #include "mps_logging.hpp"
 #include "tab_drag_controller.hpp"
@@ -898,16 +899,135 @@ namespace mps::host
 		return nullptr;
 	}
 
+	mps::drag_hit::HitOutcome ShellApp::dragHitAtGlobal(int adjLeft, int adjTop, int adjRight, int adjBottom, std::uintptr_t* hitHwnd) const
+	{
+#ifdef Q_OS_WIN
+		POINT pt{};
+		if (!GetCursorPos(&pt))
+		{
+			return mps::drag_hit::HitOutcome::None;
+		}
+		const bool preferOtherShell = m_drag->m_dragActive && m_drag->m_tearOutDetached && m_drag->m_dragMoveWholeShell;
+
+		std::vector<HWND> exclude;
+		const auto addWidget = [&exclude](const QWidget* w)
+		{
+			if (w && w->isVisible() && w->testAttribute(Qt::WA_NativeWindow))
+			{
+				exclude.push_back(reinterpret_cast<HWND>(w->winId()));
+			}
+		};
+		addWidget(m_drag->m_dragDropSink);
+		addWidget(m_drag->m_tearOutPreview);
+		addWidget(m_drag->m_tabDragGhost);
+		addWidget(m_drag->m_snapPreview);
+		HWND sourceHwnd = nullptr;
+		if (preferOtherShell && m_drag->m_dragSource)
+		{
+			sourceHwnd = reinterpret_cast<HWND>(m_drag->m_dragSource->winId());
+		}
+
+		std::vector<mps::drag_hit::HitCandidate> candidates;
+		candidates.reserve(16);
+		for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT))
+		{
+			if (!IsWindowVisible(h) || IsIconic(h))
+			{
+				continue;
+			}
+			if (std::find(exclude.begin(), exclude.end(), h) != exclude.end() || h == sourceHwnd)
+			{
+				continue;
+			}
+			RECT rc{};
+			if (!GetWindowRect(h, &rc))
+			{
+				continue;
+			}
+			mps::drag_hit::HitCandidate c;
+			c.hwnd = reinterpret_cast<std::uintptr_t>(h);
+			c.frameX = static_cast<int>(rc.left);
+			c.frameY = static_cast<int>(rc.top);
+			c.frameW = static_cast<int>(rc.right - rc.left);
+			c.frameH = static_cast<int>(rc.bottom - rc.top);
+			for (const auto& s : m_shells)
+			{
+				if (s && s->isVisible() && reinterpret_cast<HWND>(s->winId()) == h)
+				{
+					c.isMine = true;
+					const qreal dpr = s->devicePixelRatioF() > 0.0 ? s->devicePixelRatioF() : 1.0;
+					const QRect band = s->tabStripGlobalRect().adjusted(adjLeft, adjTop, adjRight, adjBottom);
+					c.tabBarX = qRound(band.x() * dpr);
+					c.tabBarY = qRound(band.y() * dpr);
+					c.tabBarW = qRound(band.width() * dpr);
+					c.tabBarH = qRound(band.height() * dpr);
+					break;
+				}
+			}
+			if (!c.isMine)
+			{
+				c.isOpaqueExternal = true;
+			}
+			candidates.push_back(c);
+		}
+		return mps::drag_hit::decideDragHit(candidates, static_cast<int>(pt.x), static_cast<int>(pt.y), hitHwnd);
+#else
+		(void)adjLeft;
+		(void)adjTop;
+		(void)adjRight;
+		(void)adjBottom;
+		(void)hitHwnd;
+		return mps::drag_hit::HitOutcome::None;
+#endif
+	}
+
+	bool ShellApp::isCursorOccludedByExternal() const
+	{
+		return dragHitAtGlobal(0, -6, 0, 10, nullptr) == mps::drag_hit::HitOutcome::Occluded;
+	}
+
 	ShellWindow* ShellApp::tabDropZoneShellAtGlobal(QPoint globalPos) const
 	{
-		// Sole-Client whole-shell tear-out: the moving source sits under the cursor and
-		// would always win hit-tests. Prefer other shells' strips so merge remains possible.
-		// Multi-tab tear-out keeps the source shell still — it must remain hittable so
-		// the same gesture can drag back onto the source strip (sink + re-attach).
+#ifdef Q_OS_WIN
+		// Physical cursor + real Z-order walk (excluded: floating drag visuals and,
+		// during whole-shell tear-out, the moving source shell). Exact strip first,
+		// then the wider merge magnet. Occluded (external window on top) -> nullptr.
+		(void)globalPos;
+		const bool preferOtherShell = m_drag->m_dragActive && m_drag->m_tearOutDetached && m_drag->m_dragMoveWholeShell;
+
+		const auto shellForHwnd = [this](std::uintptr_t hwnd) -> ShellWindow*
+		{
+			const HWND h = reinterpret_cast<HWND>(hwnd);
+			for (const auto& s : m_shells)
+			{
+				if (s && s->isVisible() && reinterpret_cast<HWND>(s->winId()) == h)
+				{
+					return s.get();
+				}
+			}
+			return nullptr;
+		};
+
+		std::uintptr_t hit = 0;
+		if (dragHitAtGlobal(0, -6, 0, 10, &hit) == mps::drag_hit::HitOutcome::Shell)
+		{
+			return shellForHwnd(hit);
+		}
+		if (preferOtherShell)
+		{
+			hit = 0;
+			if (dragHitAtGlobal(-8, -18, 8, 18, &hit) == mps::drag_hit::HitOutcome::Shell)
+			{
+				return shellForHwnd(hit);
+			}
+		}
+		return nullptr;
+#else
+		// Non-Windows: geometry loop (unchanged). Sole-Client whole-shell tear-out prefers
+		// other shells' strips so merge remains possible; multi-tab keeps the source hittable.
 		const bool preferOtherShell = m_drag->m_dragActive && m_drag->m_tearOutDetached && m_drag->m_dragMoveWholeShell;
 		if (preferOtherShell)
 		{
-			// Exact strip hit first, then a wider magnetic band (Chrome-like merge aim).
 			for (const auto& shell : m_shells)
 			{
 				if (!shell || !shell->isVisible() || shell.get() == m_drag->m_dragSource)
@@ -942,6 +1062,7 @@ namespace mps::host
 			}
 		}
 		return nullptr;
+#endif
 	}
 
 	ShellWindow* ShellApp::previewZoneShellAtGlobal()

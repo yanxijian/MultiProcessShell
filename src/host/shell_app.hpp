@@ -2,6 +2,7 @@
 #define __MPS_HOST_SHELL_APP_H__
 
 #include "client_session.hpp"
+#include "drag_hit.hpp"
 #include "shell_window.hpp"
 #include "theme_origin.hpp"
 #include "theme_scheme.hpp"
@@ -85,6 +86,9 @@ namespace mps::host
 		[[nodiscard]] ShellWindow* shellAtGlobal(QPoint globalPos) const;
 		[[nodiscard]] ShellWindow* shellFromStripDropTarget(QObject* watched) const;
 		[[nodiscard]] ShellWindow* tabDropZoneShellAtGlobal(QPoint globalPos) const;
+		/// True when an opaque external top-level window covers the physical cursor
+		/// (blocks a drag from reaching any shell). Windows only; false elsewhere.
+		[[nodiscard]] bool isCursorOccludedByExternal() const;
 		/// Strip target for preview/merge: the dragged tab's near edge (top or
 		/// bottom) is probed against each strip; once a gap is open it is sticky.
 		[[nodiscard]] ShellWindow* previewZoneShellAtGlobal();
@@ -148,6 +152,11 @@ namespace mps::host
 
 	private:
 		friend class TabDragController;
+
+		/// Z-order hit test for the physical cursor with the given strip-band adjust.
+		/// Returns the hit outcome; Shell sets *hitHwnd. Windows only; None elsewhere.
+		[[nodiscard]] mps::drag_hit::HitOutcome dragHitAtGlobal(int adjLeft, int adjTop, int adjRight, int adjBottom,
+																std::uintptr_t* hitHwnd) const;
 
 		void onNewConnection();
 		void bindShell(ShellWindow* shell);

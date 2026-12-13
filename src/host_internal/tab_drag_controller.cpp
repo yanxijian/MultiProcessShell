@@ -1122,9 +1122,36 @@ namespace mps::host
 		}
 	}
 
+	bool TabDragController::cancelIfSessionDead(ShellWindow* source, qint64 tabId)
+	{
+		if (!source)
+		{
+			return false;
+		}
+		for (const auto& t : source->tabs())
+		{
+			if (t.tabId == tabId && t.session)
+			{
+				if (!canMigrateTab(t.session->state()))
+				{
+					source->setTabDragHidden(tabId, false);
+					m_app->clearAllTabYieldPreviews(/*keepDragTabHidden=*/false);
+					m_app->clearAllDropIndicators();
+					return true;
+				}
+				return false;
+			}
+		}
+		return false;
+	}
+
 	void TabDragController::tearOutTab(ShellWindow* source, qint64 tabId, QRect suggestedGeometry)
 	{
 		if (!source || tabId == kHomeTabId)
+		{
+			return;
+		}
+		if (cancelIfSessionDead(source, tabId))
 		{
 			return;
 		}
@@ -1261,6 +1288,10 @@ namespace mps::host
 		{
 			return;
 		}
+		if (cancelIfSessionDead(source, tabId))
+		{
+			return;
+		}
 		TabInfo moved;
 		for (const auto& t : source->tabs())
 		{
@@ -1363,6 +1394,14 @@ namespace mps::host
 	{
 		const QPoint g = QCursor::pos();
 		ShellWindow* zone = m_app->tabDropZoneShellAtGlobal(g);
+		if (!zone && m_app->isCursorOccludedByExternal())
+		{
+			// An external window covers the cursor: never preview/merge through it.
+			// The fallback + hysteresis below are geometry-only and would re-introduce
+			// the occluded shell, so bail out before reaching them.
+			m_previewTarget.clear();
+			return nullptr;
+		}
 		// Preview/release band is wider than the auto-merge commit band: the gap
 		// and parked face appear early, release merges there, but auto-merge still
 		// uses the exact/18x8 hit in tryCommitMagneticAutoMerge().

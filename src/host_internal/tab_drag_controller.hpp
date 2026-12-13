@@ -96,6 +96,10 @@ namespace mps::host
 	private:
 		void updateTabDragVisuals();
 		void pollEscapeCancel();
+		/// Hung/dead client: skip the cross-process SetParent (it could block the
+		/// Host thread). Returns true and snaps the tab back when the session is
+		/// Unhealthy/Dead — no transfer, no new shell.
+		bool cancelIfSessionDead(ShellWindow* source, qint64 tabId);
 		void startGhostSnapBack();
 		void finishGhostSnapBack();
 		void tryCommitMagneticAutoMerge();

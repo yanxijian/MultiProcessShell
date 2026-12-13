@@ -121,6 +121,18 @@ TEST(ClientSessionState, TransitionTableAcceptsLegalAndRejectsIllegal)
 	EXPECT_FALSE(legal(SessionState::Unhealthy, SessionState::Unhealthy));
 }
 
+// Phase 4 (drag): a tab whose Client is Unhealthy/Dead must not be reparented
+// (SetParent across shells would block the Host on a hung Client UI thread).
+TEST(SessionState, UnhealthyAndDeadCannotMigrateTab)
+{
+	using mps::host::SessionState;
+	EXPECT_TRUE(mps::host::canMigrateTab(SessionState::Connecting));
+	EXPECT_TRUE(mps::host::canMigrateTab(SessionState::Handshaking));
+	EXPECT_TRUE(mps::host::canMigrateTab(SessionState::Ready));
+	EXPECT_FALSE(mps::host::canMigrateTab(SessionState::Unhealthy));
+	EXPECT_FALSE(mps::host::canMigrateTab(SessionState::Dead));
+}
+
 // Phase 1a fix: a session that died (invalid Hello token) ignores everything
 // that arrives afterwards — a valid Hello must not produce a HelloAck /
 // sessionHelloOk, MainWindowAdded must not produce sessionReady, and the
