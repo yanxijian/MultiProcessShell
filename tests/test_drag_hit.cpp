@@ -66,7 +66,7 @@ TEST(DragHit, TopMostMineNotOverStripShadowsBelow)
 	// The top shell contains the point but NOT in its tab strip; it must shadow
 	// the shell below rather than letting the walk fall through.
 	const std::vector<HitCandidate> topDown{
-		mine(0x11, 0, 0, 200, 100, 0, 0, 200, 20),  // strip only 0..20, point at y=60
+		mine(0x11, 0, 0, 200, 100, 0, 0, 200, 20),	// strip only 0..20, point at y=60
 		mine(0x22, 0, 0, 200, 100, 0, 0, 200, 100), // would match if the walk fell through
 	};
 	std::uintptr_t hit = 0;

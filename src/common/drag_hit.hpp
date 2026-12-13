@@ -38,9 +38,9 @@ namespace mps::drag_hit
 
 	enum class HitOutcome
 	{
-		None,	 // no containing window, or top-most mine is not over its strip
+		None,	  // no containing window, or top-most mine is not over its strip
 		Occluded, // an opaque external window covers the point
-		Shell,	// top-most mine is over its tab strip
+		Shell,	  // top-most mine is over its tab strip
 	};
 
 	inline bool contains(int x, int y, int rx, int ry, int rw, int rh)
