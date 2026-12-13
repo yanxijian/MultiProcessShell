@@ -912,7 +912,11 @@ namespace mps::host
 		std::vector<HWND> exclude;
 		const auto addWidget = [&exclude](const QWidget* w)
 		{
-			if (w && w->isVisible() && w->testAttribute(Qt::WA_NativeWindow))
+			// Top-level widgets own an HWND even though the WA_NativeWindow bit is
+			// only auto-set under AA_NativeWindows; the drag visuals are top-level
+			// (Qt::Tool) and must be excluded, or the always-on-top drop sink would
+			// be read as an occluding external window and block every merge.
+			if (w && w->isVisible() && (w->isWindow() || w->testAttribute(Qt::WA_NativeWindow)))
 			{
 				exclude.push_back(reinterpret_cast<HWND>(w->winId()));
 			}
