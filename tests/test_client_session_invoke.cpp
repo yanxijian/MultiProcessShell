@@ -187,7 +187,7 @@ TEST(ClientSessionState, DeadSessionIgnoresHelloAndOtherEnvelopes)
 	bad->set_max_protocol(1);
 	bad->set_app_name("bad");
 	bad->set_auth_token("wrong-token");
-	clientChannel.send(badHello);
+	(void)clientChannel.send(badHello);
 
 	QEventLoop deadLoop;
 	QTimer::singleShot(300, &deadLoop, &QEventLoop::quit);
@@ -205,14 +205,14 @@ TEST(ClientSessionState, DeadSessionIgnoresHelloAndOtherEnvelopes)
 	hello->set_max_protocol(1);
 	hello->set_app_name("reviver");
 	hello->set_pid(0);
-	clientChannel.send(goodHello);
+	(void)clientChannel.send(goodHello);
 
 	auto windowAdded =
 		mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch());
 	windowAdded->mutable_main_window_added()->set_wid(12345);
 	windowAdded->mutable_main_window_added()->set_pid(0);
 	windowAdded->mutable_main_window_added()->set_visible(true);
-	clientChannel.send(windowAdded);
+	(void)clientChannel.send(windowAdded);
 
 	QEventLoop settle;
 	QTimer::singleShot(300, &settle, &QEventLoop::quit);

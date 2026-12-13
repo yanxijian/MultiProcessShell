@@ -125,6 +125,10 @@ generate_export_header(mps_ipc
 
 if(MSVC)
   target_compile_options(mps_ipc PRIVATE /bigobj /W4)
+  # protoc output is generated code: silence its known warnings so /WX stays
+  # meaningful for MPS's hand-written sources.
+  set_source_files_properties("${MPS_PROTO_GEN_CC}"
+    PROPERTIES COMPILE_OPTIONS "/wd4100;/wd4127;/wd4244;/wd4251;/wd4267;/wd4275;/wd4324;/wd4456;/wd4458;/wd4800;/wd4996")
 else()
   target_compile_options(mps_ipc PRIVATE -Wall -Wextra)
 endif()

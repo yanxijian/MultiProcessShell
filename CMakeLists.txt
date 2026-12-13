@@ -34,6 +34,7 @@ option(MPS_REQUIRE_QT "Require Qt (needed for Host/Client/Demo)" OFF)
 option(MPS_DEV_EMBED_QTE "Demo only: embed sibling QThemeEngine via add_subdirectory" OFF)
 option(MPS_DEV_EMBED_QFR "Demo only: embed sibling QFluentRibbon via add_subdirectory" OFF)
 option(MPS_INSTALL "Install libraries, headers, and CMake package" ON)
+option(MPS_STRICT_WARNINGS "Apply /permissive- /W4 /WX to MPS's own targets (opt-in strict build)" OFF)
 
 include(GNUInstallDirs)
 include(GenerateExportHeader)
@@ -81,6 +82,19 @@ if(MPS_FETCH_PROTOBUF)
   mps_fetch_protobuf()
 endif()
 
+# Treat protobuf headers as system/external so a strict build (/W4 /WX) never
+# rejects vendored code (AbseilPin already ships SYSTEM include dirs).
+if(TARGET protobuf::libprotobuf)
+  get_target_property(_mps_pb_real protobuf::libprotobuf ALIASED_TARGET)
+  if(_mps_pb_real)
+    set(_mps_pb_tgt "${_mps_pb_real}")
+  else()
+    set(_mps_pb_tgt protobuf::libprotobuf)
+  endif()
+  get_target_property(_mps_pb_inc ${_mps_pb_tgt} INTERFACE_INCLUDE_DIRECTORIES)
+  set_target_properties(${_mps_pb_tgt} PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_mps_pb_inc}")
+endif()
+
 add_subdirectory(src/common)
 
 if(MPS_BUILD_SRC OR MPS_BUILD_DEMOS)
@@ -106,6 +120,22 @@ if(MPS_BUILD_TESTS)
   enable_testing()
   mps_fetch_googletest()
   add_subdirectory(tests)
+endif()
+
+# Opt-in strict build: /permissive- (conformance) + /W4 + /WX on MPS's own targets
+# only. Third-party targets (protobuf/abseil/googletest/QTE/QFR) are deliberately
+# not listed, so a strict build never rejects vendored code.
+if(MPS_STRICT_WARNINGS AND MSVC)
+  foreach(_mps_tgt
+      mps_ipc mps_ipc_qt mps_host mps_client
+      mps_demo_host mps_demo_client
+      mps_ipc_tests mps_tab_strip_tests mps_session_tests mps_reserved_methods_tests
+      mps_query_close_tests mps_caption_hit_tests mps_snap_zone_tests mps_embed_style_tests
+      mps_theme_scheme_tests mps_tests_m4b_hello)
+    if(TARGET ${_mps_tgt})
+      target_compile_options(${_mps_tgt} PRIVATE /permissive- /W4 /WX)
+    endif()
+  endforeach()
 endif()
 
 file(WRITE "${MPS_GENERATED_INCLUDE_DIR}/mps/mps_export.hpp"

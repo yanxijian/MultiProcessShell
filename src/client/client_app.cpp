@@ -70,7 +70,7 @@ namespace mps::client
 			mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ, QDateTime::currentMSecsSinceEpoch(), 0, tabId);
 		env->mutable_invoke()->set_method("theme.set");
 		env->mutable_invoke()->set_params(params.constData(), static_cast<int>(params.size()));
-		m_channel->send(env);
+		(void)m_channel->send(env);
 	}
 
 	bool ClientApp::requestHost(const QString& method, const QByteArray& params, qint64 sourceTabId)
@@ -121,7 +121,7 @@ namespace mps::client
 			err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
 			err->set_message(errorMessage.toStdString());
 		}
-		m_channel->send(res);
+		(void)m_channel->send(res);
 	}
 
 	void ClientApp::connectToHost()
@@ -217,7 +217,7 @@ namespace mps::client
 		}
 		auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch());
 		env->mutable_heartbeat();
-		m_channel->send(env);
+		(void)m_channel->send(env);
 	}
 
 	void ClientApp::sendHello()
@@ -239,7 +239,7 @@ namespace mps::client
 		caps->set_heartbeat(m_enableHeartbeat);
 		caps->set_invoke(true);
 		caps->set_multi_tab(true);
-		m_channel->send(env);
+		(void)m_channel->send(env);
 	}
 
 	void ClientApp::ensureMainWindowAddedSent()
@@ -264,7 +264,7 @@ namespace mps::client
 		added->set_pid(static_cast<uint32_t>(QCoreApplication::applicationPid()));
 #endif
 		added->set_visible(true);
-		m_channel->send(env);
+		(void)m_channel->send(env);
 		m_mainWindowAddedSent = true;
 	}
 
@@ -293,7 +293,7 @@ namespace mps::client
 				auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ,
 												  QDateTime::currentMSecsSinceEpoch(), 0, tabId);
 				env->mutable_invoke()->set_method(m_requestNewContentViewMethod.toStdString());
-				m_channel->send(env);
+				(void)m_channel->send(env);
 			});
 		view->setOnRequestTheme(
 			[this, tabId](mps::theme::Scheme scheme)
@@ -312,7 +312,7 @@ namespace mps::client
 				env->mutable_invoke()->set_method("shell.set_tab_title");
 				const QByteArray params = title.toUtf8();
 				env->mutable_invoke()->set_params(params.constData(), static_cast<int>(params.size()));
-				m_channel->send(env);
+				(void)m_channel->send(env);
 			});
 
 		QWidget* w = view->widget();
@@ -350,7 +350,7 @@ namespace mps::client
 		auto* added = env->mutable_sub_window_added();
 		added->set_title(title.toStdString());
 		added->set_wid(static_cast<uint64_t>(w->winId()));
-		m_channel->send(env);
+		(void)m_channel->send(env);
 
 		activateView(tabId);
 #ifdef Q_OS_WIN
@@ -385,7 +385,7 @@ namespace mps::client
 		auto env =
 			mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch(), 0, tabId);
 		env->mutable_sub_window_removed();
-		m_channel->send(env);
+		(void)m_channel->send(env);
 	}
 
 	void ClientApp::activateView(qint64 tabId)
@@ -422,7 +422,7 @@ namespace mps::client
 			guardRes->mutable_query_close_sub_window_result()->set_accept(false);
 			if (m_channel)
 			{
-				m_channel->send(guardRes);
+				(void)m_channel->send(guardRes);
 			}
 			return;
 		}
@@ -434,7 +434,7 @@ namespace mps::client
 		res->mutable_query_close_sub_window_result()->set_accept(decision == CloseDecision::Allow);
 		if (m_channel)
 		{
-			m_channel->send(res);
+			(void)m_channel->send(res);
 		}
 		if (decision == CloseDecision::Allow)
 		{
@@ -512,14 +512,14 @@ namespace mps::client
 					auto* err = res->mutable_error();
 					err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
 					err->set_message("theme.set params must be light, dark, hc or system");
-					m_channel->send(res);
+					(void)m_channel->send(res);
 					return;
 				}
 				applyThemeScheme(wire);
 				const QByteArray wireBytes = mps::theme::toParams(wire);
 				auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch());
 				res->mutable_invoke_result()->set_payload(wireBytes.constData(), static_cast<int>(wireBytes.size()));
-				m_channel->send(res);
+				(void)m_channel->send(res);
 				return;
 			}
 			if (m_invokeHandler)
@@ -553,12 +553,12 @@ namespace mps::client
 						auto* err = res->mutable_error();
 						err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
 						err->set_message(error.toStdString());
-						m_channel->send(res);
+						(void)m_channel->send(res);
 						return;
 					}
 					auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch(), env->tab_id());
 					res->mutable_invoke_result()->set_payload(payload.constData(), static_cast<int>(payload.size()));
-					m_channel->send(res);
+					(void)m_channel->send(res);
 					return;
 				}
 			}
@@ -566,14 +566,14 @@ namespace mps::client
 			auto* err = res->mutable_error();
 			err->set_code(shell::ipc::v1::ERROR_UNIMPLEMENTED);
 			err->set_message("unimplemented");
-			m_channel->send(res);
+			(void)m_channel->send(res);
 			return;
 		}
 		if (env->has_ping())
 		{
 			auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch());
 			res->mutable_pong();
-			m_channel->send(res);
+			(void)m_channel->send(res);
 		}
 	}
 } // namespace mps::client

@@ -8,6 +8,12 @@
 #include <string_view>
 #include <vector>
 
+// C4251: the exported FrameDecoder has a std::vector member; the DLL and its
+// clients share the same STL, so the warning is harmless (MSVC only).
+#ifdef _MSC_VER
+#pragma warning(disable : 4251)
+#endif
+
 namespace mps::ipc
 {
 	/// Maximum Envelope payload size accepted by the decoder (16 MiB).
