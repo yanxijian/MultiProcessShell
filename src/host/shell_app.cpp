@@ -17,6 +17,7 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QLocalSocket>
+#include <QMessageBox>
 #include <QMetaType>
 #include <QMimeData>
 #include <QPainter>
@@ -346,6 +347,30 @@ namespace mps::host
 				{
 					setTabTitle(tabId, title);
 				});
+		raw->setHostRequestHandler(
+			[this](ClientSession* /*session*/, qint64 tabId, const QString& method, const QByteArray& params, QString* error)
+			{
+				ShellWindow* shell = shellForTab(tabId);
+				if (!shell)
+				{
+					if (error)
+					{
+						*error = QStringLiteral("no shell for tab");
+					}
+					// The requesting tab no longer exists and the Client (first
+					// version) does not read RpcError: surface it once on the Host so
+					// the request is not silently lost. Never guess the active shell —
+					// opening into the wrong shell is worse than failing.
+					QMessageBox::warning(QApplication::activeWindow(), m_shellWindowTitle,
+										 QStringLiteral("The requesting window is no longer open."));
+					return false;
+				}
+				if (!m_clientRequestHandler)
+				{
+					return false;
+				}
+				return m_clientRequestHandler(shell, tabId, method, params, error);
+			});
 		connect(raw, &ClientSession::createContentViewRequested, this,
 				[this](ClientSession* session, qint64 sourceTabId)
 				{

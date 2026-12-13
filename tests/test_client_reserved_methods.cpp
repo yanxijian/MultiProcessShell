@@ -487,6 +487,322 @@ TEST(HostReservedMethods, ThemeAndTabTitleAreFrameworkHandledNotUnimplemented)
 	}
 }
 
+// --- Client → Host generic request channel (ClientSession::setHostRequestHandler).
+// Framework-reserved methods are answered by the framework above; everything
+// else is offered to the host request handler on a later event-loop turn.
+
+TEST(HostRequestHandler, HandlesUnknownMethodAndRepliesOk)
+{
+	QApplication* app = ensureApp();
+	ASSERT_NE(app, nullptr);
+
+	const QString endpoint = QStringLiteral("mps-hostreq-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
+	QLocalServer::removeServer(endpoint);
+	QLocalServer server;
+	ASSERT_TRUE(server.listen(endpoint)) << qPrintable(server.errorString());
+
+	QLocalSocket client;
+	client.connectToServer(endpoint);
+	ASSERT_TRUE(client.waitForConnected(2000)) << qPrintable(client.errorString());
+	ASSERT_TRUE(server.waitForNewConnection(2000));
+	QLocalSocket* peer = server.nextPendingConnection();
+	ASSERT_NE(peer, nullptr);
+
+	mps::host::ClientSession session(1, endpoint);
+	session.attachSocket(peer);
+
+	QString seenMethod;
+	QByteArray seenParams;
+	qint64 seenTabId = 0;
+	int handlerCalls = 0;
+	session.setHostRequestHandler(
+		[&](mps::host::ClientSession*, qint64 tabId, const QString& method, const QByteArray& params, QString*)
+		{
+			++handlerCalls;
+			seenMethod = method;
+			seenParams = params;
+			seenTabId = tabId;
+			return true;
+		});
+
+	mps::ipc::EnvelopeChannel clientChannel(&client, nullptr);
+	Sink sink(&clientChannel);
+
+	auto hello = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch());
+	auto* helloMsg = hello->mutable_hello();
+	helloMsg->set_min_protocol(1);
+	helloMsg->set_max_protocol(1);
+	helloMsg->set_pid(0);
+	helloMsg->set_app_name("host-request-test");
+	clientChannel.send(hello);
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return session.helloSeen();
+		}));
+
+	clientChannel.send(makeInvoke("volition.request_open", QByteArrayLiteral("C:/x.txt"), 42));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.gotInvokeResult();
+		}));
+
+	EXPECT_EQ(handlerCalls, 1);
+	EXPECT_EQ(seenMethod, QStringLiteral("volition.request_open"));
+	EXPECT_EQ(seenParams, QByteArrayLiteral("C:/x.txt"));
+	EXPECT_EQ(seenTabId, qint64(42));
+	EXPECT_FALSE(sink.gotError());
+}
+
+TEST(HostRequestHandler, FalseWithErrorAnswersRpcError)
+{
+	QApplication* app = ensureApp();
+	ASSERT_NE(app, nullptr);
+
+	const QString endpoint = QStringLiteral("mps-hostreq-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
+	QLocalServer::removeServer(endpoint);
+	QLocalServer server;
+	ASSERT_TRUE(server.listen(endpoint)) << qPrintable(server.errorString());
+
+	QLocalSocket client;
+	client.connectToServer(endpoint);
+	ASSERT_TRUE(client.waitForConnected(2000)) << qPrintable(client.errorString());
+	ASSERT_TRUE(server.waitForNewConnection(2000));
+	QLocalSocket* peer = server.nextPendingConnection();
+	ASSERT_NE(peer, nullptr);
+
+	mps::host::ClientSession session(1, endpoint);
+	session.attachSocket(peer);
+	session.setHostRequestHandler(
+		[](mps::host::ClientSession*, qint64, const QString&, const QByteArray&, QString* error)
+		{
+			if (error)
+			{
+				*error = QStringLiteral("bad path");
+			}
+			return false;
+		});
+
+	mps::ipc::EnvelopeChannel clientChannel(&client, nullptr);
+	Sink sink(&clientChannel);
+
+	auto hello = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch());
+	auto* helloMsg = hello->mutable_hello();
+	helloMsg->set_min_protocol(1);
+	helloMsg->set_max_protocol(1);
+	helloMsg->set_pid(0);
+	helloMsg->set_app_name("host-request-test");
+	clientChannel.send(hello);
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return session.helloSeen();
+		}));
+
+	clientChannel.send(makeInvoke("volition.request_open", {}, 1));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.gotError();
+		}));
+
+	bool sawRpcError = false;
+	for (const RxEnvelope& rx : sink.received())
+	{
+		if (rx.hasError)
+		{
+			sawRpcError = true;
+			EXPECT_EQ(rx.errorMessage, QStringLiteral("bad path"));
+		}
+	}
+	EXPECT_TRUE(sawRpcError);
+}
+
+TEST(HostRequestHandler, FalseWithEmptyErrorAnswersUnimplemented)
+{
+	QApplication* app = ensureApp();
+	ASSERT_NE(app, nullptr);
+
+	const QString endpoint = QStringLiteral("mps-hostreq-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
+	QLocalServer::removeServer(endpoint);
+	QLocalServer server;
+	ASSERT_TRUE(server.listen(endpoint)) << qPrintable(server.errorString());
+
+	QLocalSocket client;
+	client.connectToServer(endpoint);
+	ASSERT_TRUE(client.waitForConnected(2000)) << qPrintable(client.errorString());
+	ASSERT_TRUE(server.waitForNewConnection(2000));
+	QLocalSocket* peer = server.nextPendingConnection();
+	ASSERT_NE(peer, nullptr);
+
+	mps::host::ClientSession session(1, endpoint);
+	session.attachSocket(peer);
+	int handlerCalls = 0;
+	session.setHostRequestHandler(
+		[&](mps::host::ClientSession*, qint64, const QString&, const QByteArray&, QString*)
+		{
+			++handlerCalls;
+			return false;
+		});
+
+	mps::ipc::EnvelopeChannel clientChannel(&client, nullptr);
+	Sink sink(&clientChannel);
+
+	auto hello = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch());
+	auto* helloMsg = hello->mutable_hello();
+	helloMsg->set_min_protocol(1);
+	helloMsg->set_max_protocol(1);
+	helloMsg->set_pid(0);
+	helloMsg->set_app_name("host-request-test");
+	clientChannel.send(hello);
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return session.helloSeen();
+		}));
+
+	clientChannel.send(makeInvoke("product.unknown", {}));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.gotError();
+		}));
+
+	EXPECT_EQ(handlerCalls, 1);
+	for (const RxEnvelope& rx : sink.received())
+	{
+		if (rx.hasError)
+		{
+			EXPECT_TRUE(rx.errorMessage.contains(QStringLiteral("not implemented"), Qt::CaseInsensitive));
+		}
+	}
+}
+
+TEST(HostRequestHandler, NoHandlerAnswersUnimplemented)
+{
+	QApplication* app = ensureApp();
+	ASSERT_NE(app, nullptr);
+
+	const QString endpoint = QStringLiteral("mps-hostreq-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
+	QLocalServer::removeServer(endpoint);
+	QLocalServer server;
+	ASSERT_TRUE(server.listen(endpoint)) << qPrintable(server.errorString());
+
+	QLocalSocket client;
+	client.connectToServer(endpoint);
+	ASSERT_TRUE(client.waitForConnected(2000)) << qPrintable(client.errorString());
+	ASSERT_TRUE(server.waitForNewConnection(2000));
+	QLocalSocket* peer = server.nextPendingConnection();
+	ASSERT_NE(peer, nullptr);
+
+	mps::host::ClientSession session(1, endpoint);
+	session.attachSocket(peer);
+
+	mps::ipc::EnvelopeChannel clientChannel(&client, nullptr);
+	Sink sink(&clientChannel);
+
+	auto hello = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch());
+	auto* helloMsg = hello->mutable_hello();
+	helloMsg->set_min_protocol(1);
+	helloMsg->set_max_protocol(1);
+	helloMsg->set_pid(0);
+	helloMsg->set_app_name("host-request-test");
+	clientChannel.send(hello);
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return session.helloSeen();
+		}));
+
+	clientChannel.send(makeInvoke("product.unknown", {}));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.gotError();
+		}));
+
+	for (const RxEnvelope& rx : sink.received())
+	{
+		if (rx.hasError)
+		{
+			EXPECT_TRUE(rx.errorMessage.contains(QStringLiteral("not implemented"), Qt::CaseInsensitive));
+		}
+	}
+}
+
+TEST(HostRequestHandler, FrameworkMethodsNotPassedToHandler)
+{
+	QApplication* app = ensureApp();
+	ASSERT_NE(app, nullptr);
+
+	const QString endpoint = QStringLiteral("mps-hostreq-%1").arg(QString::fromStdString(mps::ipc::newCorrelationId()));
+	QLocalServer::removeServer(endpoint);
+	QLocalServer server;
+	ASSERT_TRUE(server.listen(endpoint)) << qPrintable(server.errorString());
+
+	QLocalSocket client;
+	client.connectToServer(endpoint);
+	ASSERT_TRUE(client.waitForConnected(2000)) << qPrintable(client.errorString());
+	ASSERT_TRUE(server.waitForNewConnection(2000));
+	QLocalSocket* peer = server.nextPendingConnection();
+	ASSERT_NE(peer, nullptr);
+
+	mps::host::ClientSession session(1, endpoint);
+	session.attachSocket(peer);
+	int handlerCalls = 0;
+	session.setHostRequestHandler(
+		[&](mps::host::ClientSession*, qint64, const QString&, const QByteArray&, QString*)
+		{
+			++handlerCalls;
+			return true;
+		});
+
+	mps::ipc::EnvelopeChannel clientChannel(&client, nullptr);
+	Sink sink(&clientChannel);
+
+	auto hello = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch());
+	auto* helloMsg = hello->mutable_hello();
+	helloMsg->set_min_protocol(1);
+	helloMsg->set_max_protocol(1);
+	helloMsg->set_pid(0);
+	helloMsg->set_app_name("host-request-test");
+	clientChannel.send(hello);
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return session.helloSeen();
+		}));
+
+	clientChannel.send(makeInvoke("theme.set", QByteArrayLiteral("dark")));
+	clientChannel.send(makeInvoke("shell.set_tab_title", QByteArrayLiteral("Hi"), 9));
+	ASSERT_TRUE(waitUntil(
+		[&]
+		{
+			return sink.received().size() >= 2;
+		}));
+
+	// Framework methods are answered by the framework; the product handler never
+	// sees them.
+	EXPECT_EQ(handlerCalls, 0);
+	EXPECT_FALSE(sink.gotError());
+}
+
+TEST(ClientAppRequestHost, ReturnsFalseWithoutChannel)
+{
+	QApplication* app = ensureApp();
+	ASSERT_NE(app, nullptr);
+
+	mps::client::ClientApp client(QStringLiteral("endpoint"), QStringLiteral("token"),
+								  [](qint64 tabId, const QString&) -> std::unique_ptr<mps::client::ContentView>
+								  {
+									  return std::make_unique<StubView>(tabId);
+								  });
+	// connectToHost() was never called: m_channel is null, so requestHost must
+	// refuse rather than send.
+	EXPECT_FALSE(client.requestHost(QStringLiteral("volition.request_open"), QByteArrayLiteral("x"), 7));
+}
+
 int main(int argc, char** argv)
 {
 	qputenv("QT_QPA_PLATFORM", "offscreen");

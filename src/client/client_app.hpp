@@ -38,6 +38,11 @@ namespace mps::client
 		{
 			m_requestNewContentViewMethod = std::move(method);
 		}
+		/// Client → Host: fire-and-forget generic request (e.g. Volition's
+		/// "volition.request_open"). Returns false when the channel is not ready or
+		/// the send fails; the caller surfaces that once and must NOT fall back to
+		/// a local equivalent — the Host owns the product decision.
+		[[nodiscard]] bool requestHost(const QString& method, const QByteArray& params, qint64 sourceTabId);
 		/// Optional: handle Host→Client Invoke methods other than theme.set.
 		/// Return true if handled (fills payload or error). view may be null.
 		using InvokeHandler =

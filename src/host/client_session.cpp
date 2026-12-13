@@ -625,6 +625,54 @@ namespace mps::host
 				m_channel->send(res);
 				return;
 			}
+			if (m_hostRequestHandler)
+			{
+				const qint64 tabId = env->tab_id();
+				const QString method = QString::fromStdString(env->invoke().method());
+				const QByteArray params = QByteArray::fromStdString(env->invoke().params());
+				const std::string requestId = env->id();
+				// Defer out of the socket's readyRead dispatch: the product handler
+				// may run a modal dialog (same reason QueryClose is deferred). The
+				// reply is sent from the queued call, one event-loop turn later.
+				QMetaObject::invokeMethod(
+					this,
+					[this, tabId, method, params, requestId]()
+					{
+						QString error;
+						bool handled = false;
+						if (m_hostRequestHandler)
+						{
+							handled = m_hostRequestHandler(this, tabId, method, params, &error);
+						}
+						if (!m_channel)
+						{
+							return;
+						}
+						if (handled)
+						{
+							auto res = mps::ipc::makeResponse(1, requestId, QDateTime::currentMSecsSinceEpoch());
+							res->mutable_invoke_result()->set_payload("ok");
+							m_channel->send(res);
+							return;
+						}
+						if (!error.isEmpty())
+						{
+							auto res = mps::ipc::makeResponse(1, requestId, QDateTime::currentMSecsSinceEpoch());
+							auto* err = res->mutable_error();
+							err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
+							err->set_message(error.toStdString());
+							m_channel->send(res);
+							return;
+						}
+						auto res = mps::ipc::makeResponse(1, requestId, QDateTime::currentMSecsSinceEpoch());
+						auto* err = res->mutable_error();
+						err->set_code(shell::ipc::v1::ERROR_UNIMPLEMENTED);
+						err->set_message("Invoke method not implemented");
+						m_channel->send(res);
+					},
+					Qt::QueuedConnection);
+				return;
+			}
 			auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch());
 			auto* err = res->mutable_error();
 			err->set_code(shell::ipc::v1::ERROR_UNIMPLEMENTED);

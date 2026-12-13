@@ -73,6 +73,19 @@ namespace mps::client
 		m_channel->send(env);
 	}
 
+	bool ClientApp::requestHost(const QString& method, const QByteArray& params, qint64 sourceTabId)
+	{
+		if (!m_channel || !m_connectionReady)
+		{
+			return false;
+		}
+		auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ, QDateTime::currentMSecsSinceEpoch(), 0,
+										  sourceTabId);
+		env->mutable_invoke()->set_method(method.toStdString());
+		env->mutable_invoke()->set_params(params.constData(), static_cast<int>(params.size()));
+		return m_channel->send(env);
+	}
+
 	void ClientApp::deferCurrentInvoke()
 	{
 		if (m_currentInvokeCorrelationId.isEmpty())

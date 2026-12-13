@@ -30,6 +30,12 @@ namespace mps::host
 		using HomeContentFactory = std::function<QWidget*(ShellWindow*)>;
 		/// Product Host default tab label for a new ContentView (`appName` may be empty).
 		using TabTitleFactory = std::function<QString(const QString& appName, int contentIndex)>;
+		/// Product handler for Client → Host generic requests. Invoked on a later
+		/// event-loop turn (never on the socket readyRead stack). Return true to
+		/// accept; false with a non-empty error to answer RpcError; false with an
+		/// empty error to fall through to ERROR_UNIMPLEMENTED.
+		using ClientRequestHandler =
+			std::function<bool(ShellWindow* shell, qint64 sourceTabId, const QString& method, const QByteArray& params, QString* error)>;
 
 		/// endpointPrefix forms the pipe name "{prefix}-{token}". Default "mps" (Demo passes "mps-demo").
 		explicit ShellApp(QString clientExe, QString endpointPrefix = QStringLiteral("mps"), QObject* parent = nullptr);
@@ -112,6 +118,13 @@ namespace mps::host
 		[[nodiscard]] QString requestNewContentViewMethod() const
 		{
 			return m_requestNewContentViewMethod;
+		}
+		/// Install the product handler for Client → Host generic requests. Every
+		/// live ClientSession gets a wrapper that resolves the source shell from
+		/// sourceTabId and delegates here (see createClientOnWithExe).
+		void setClientRequestHandler(ClientRequestHandler handler)
+		{
+			m_clientRequestHandler = std::move(handler);
 		}
 
 		[[nodiscard]] mps::theme::Scheme scheme() const
@@ -196,6 +209,7 @@ namespace mps::host
 		QString m_requestNewContentViewMethod = QStringLiteral("demo.request_new_window");
 		TabTitleFactory m_tabTitleFactory;
 		HomeContentFactory m_homeContentFactory;
+		ClientRequestHandler m_clientRequestHandler;
 		QLocalServer* m_server = nullptr;
 		mps::theme::Scheme m_scheme = mps::theme::Scheme::Light;
 		std::vector<std::unique_ptr<ShellWindow>> m_shells;

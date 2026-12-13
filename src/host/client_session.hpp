@@ -89,6 +89,16 @@ namespace mps::host
 		/// session death, so callers can roll back optimistic UI state.
 		using InvokeCallback = std::function<void(bool ok, const QByteArray& payload, const QString& error)>;
 		void sendInvoke(const QString& method, const QByteArray& params, qint64 tabId = 0, InvokeCallback callback = {});
+		/// Client → Host generic request handler. Invoked on a later event-loop turn,
+		/// never on the socket readyRead stack (it may run a modal dialog). Return
+		/// true to answer invoke_result("ok"); false with a non-empty error to answer
+		/// RpcError; false with an empty error to fall through to ERROR_UNIMPLEMENTED.
+		using HostRequestHandler = std::function<bool(ClientSession* session, qint64 sourceTabId, const QString& method,
+													  const QByteArray& params, QString* error)>;
+		void setHostRequestHandler(HostRequestHandler handler)
+		{
+			m_hostRequestHandler = std::move(handler);
+		}
 		/// Deadline for an Invoke whose Client never answers (default 30 s).
 		/// Mainly for tests / hosts that need faster failure feedback.
 		void setInvokeTimeoutMs(int ms)
@@ -165,6 +175,8 @@ namespace mps::host
 		QLocalSocket* m_socket = nullptr;
 		std::unique_ptr<mps::ipc::EnvelopeChannel> m_channel;
 		QHash<QString, PendingInvoke> m_invokeCallbacks;
+		/// Client → Host generic request handler (see setHostRequestHandler).
+		HostRequestHandler m_hostRequestHandler;
 		QTimer* m_invokeWatch = nullptr;
 		int m_invokeTimeoutMs = 30000;
 		// pending CreateSubWindow (proto) / ContentView tab ids awaiting SubWindowAdded (same order)
