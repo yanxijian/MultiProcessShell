@@ -3,6 +3,7 @@
 #include "envelope_builder.hpp"
 #include "heartbeat_policy.hpp"
 #include "mps_logging.hpp"
+#include "mps_util.hpp"
 #include "theme_scheme.hpp"
 
 #include <QCoreApplication>
@@ -338,7 +339,7 @@ namespace mps::host
 		caps->set_heartbeat(true);
 		caps->set_invoke(true);
 		caps->set_multi_tab(true);
-		(void)m_channel->send(env);
+		MPS_IGNORE_RESULT(m_channel->send(env));
 		if (m_heartbeatNegotiated)
 		{
 			startHeartbeatWatch();
@@ -355,7 +356,7 @@ namespace mps::host
 		auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ, QDateTime::currentMSecsSinceEpoch(),
 										  m_sessionId, tabId);
 		env->mutable_create_sub_window()->set_title(title.toStdString());
-		(void)m_channel->send(env);
+		MPS_IGNORE_RESULT(m_channel->send(env));
 	}
 
 	void ClientSession::requestActivate(qint64 tabId)
@@ -367,7 +368,7 @@ namespace mps::host
 		auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch(),
 										  m_sessionId, tabId);
 		env->mutable_active_sub_window();
-		(void)m_channel->send(env);
+		MPS_IGNORE_RESULT(m_channel->send(env));
 	}
 
 	void ClientSession::requestClose(qint64 tabId)
@@ -379,7 +380,7 @@ namespace mps::host
 		auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ, QDateTime::currentMSecsSinceEpoch(),
 										  m_sessionId, tabId);
 		env->mutable_query_close_sub_window();
-		(void)m_channel->send(env);
+		MPS_IGNORE_RESULT(m_channel->send(env));
 	}
 
 	void ClientSession::notifyReattachment(qint64 shellId)
@@ -391,7 +392,7 @@ namespace mps::host
 		auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch(),
 										  m_sessionId);
 		env->mutable_notify_main_window_reattachment()->set_host_shell_id(shellId);
-		(void)m_channel->send(env);
+		MPS_IGNORE_RESULT(m_channel->send(env));
 	}
 
 	void ClientSession::setDragSuppress(bool on)
@@ -403,7 +404,7 @@ namespace mps::host
 		auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch(),
 										  m_sessionId);
 		env->mutable_set_drag_suppress()->set_suppress(on);
-		(void)m_channel->send(env);
+		MPS_IGNORE_RESULT(m_channel->send(env));
 	}
 
 	void ClientSession::pushThemeScheme(const QByteArray& params)
@@ -416,7 +417,7 @@ namespace mps::host
 										  m_sessionId);
 		env->mutable_invoke()->set_method("theme.set");
 		env->mutable_invoke()->set_params(params.constData(), static_cast<int>(params.size()));
-		(void)m_channel->send(env);
+		MPS_IGNORE_RESULT(m_channel->send(env));
 	}
 
 	void ClientSession::sendInvoke(const QString& method, const QByteArray& params, qint64 tabId, InvokeCallback callback)
@@ -583,7 +584,7 @@ namespace mps::host
 				emit createContentViewRequested(this, env->tab_id());
 				auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch());
 				res->mutable_invoke_result()->set_payload("ok");
-				(void)m_channel->send(res);
+				MPS_IGNORE_RESULT(m_channel->send(res));
 				return;
 			}
 			if (env->invoke().method() == "theme.set")
@@ -596,14 +597,14 @@ namespace mps::host
 					auto* err = res->mutable_error();
 					err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
 					err->set_message("theme.set params must be light, dark, hc or system");
-					(void)m_channel->send(res);
+					MPS_IGNORE_RESULT(m_channel->send(res));
 					return;
 				}
 				emit themeSetRequested(this, scheme);
 				const QByteArray wire = mps::theme::toParams(scheme);
 				auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch());
 				res->mutable_invoke_result()->set_payload(wire.constData(), static_cast<int>(wire.size()));
-				(void)m_channel->send(res);
+				MPS_IGNORE_RESULT(m_channel->send(res));
 				return;
 			}
 			if (env->invoke().method() == "shell.set_tab_title")
@@ -616,13 +617,13 @@ namespace mps::host
 					auto* err = res->mutable_error();
 					err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
 					err->set_message("shell.set_tab_title requires tab_id and non-empty UTF-8 title");
-					(void)m_channel->send(res);
+					MPS_IGNORE_RESULT(m_channel->send(res));
 					return;
 				}
 				emit tabTitleChanged(this, tabId, title);
 				auto res = mps::ipc::makeResponse(1, env->id(), QDateTime::currentMSecsSinceEpoch());
 				res->mutable_invoke_result()->set_payload("ok");
-				(void)m_channel->send(res);
+				MPS_IGNORE_RESULT(m_channel->send(res));
 				return;
 			}
 			if (m_hostRequestHandler)
@@ -652,7 +653,7 @@ namespace mps::host
 						{
 							auto res = mps::ipc::makeResponse(1, requestId, QDateTime::currentMSecsSinceEpoch());
 							res->mutable_invoke_result()->set_payload("ok");
-							(void)m_channel->send(res);
+							MPS_IGNORE_RESULT(m_channel->send(res));
 							return;
 						}
 						if (!error.isEmpty())
@@ -661,14 +662,14 @@ namespace mps::host
 							auto* err = res->mutable_error();
 							err->set_code(shell::ipc::v1::ERROR_PROTOCOL);
 							err->set_message(error.toStdString());
-							(void)m_channel->send(res);
+							MPS_IGNORE_RESULT(m_channel->send(res));
 							return;
 						}
 						auto res = mps::ipc::makeResponse(1, requestId, QDateTime::currentMSecsSinceEpoch());
 						auto* err = res->mutable_error();
 						err->set_code(shell::ipc::v1::ERROR_UNIMPLEMENTED);
 						err->set_message("Invoke method not implemented");
-						(void)m_channel->send(res);
+						MPS_IGNORE_RESULT(m_channel->send(res));
 					},
 					Qt::QueuedConnection);
 				return;
@@ -677,7 +678,7 @@ namespace mps::host
 			auto* err = res->mutable_error();
 			err->set_code(shell::ipc::v1::ERROR_UNIMPLEMENTED);
 			err->set_message("Invoke method not implemented");
-			(void)m_channel->send(res);
+			MPS_IGNORE_RESULT(m_channel->send(res));
 			return;
 		}
 		if (env->has_heartbeat())

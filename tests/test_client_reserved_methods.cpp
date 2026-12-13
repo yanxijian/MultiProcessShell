@@ -26,6 +26,7 @@
 #include "content_view.hpp"
 #include "envelope_builder.hpp"
 #include "envelope_channel.hpp"
+#include "mps_util.hpp"
 #include "theme_scheme.hpp"
 
 #include <QApplication>
@@ -252,7 +253,7 @@ TEST(ClientReservedMethods, ThemeSetIsFrameworkHandledNotProductHandled)
 	Sink sink(&hostChannel);
 
 	// Host -> Client "theme.set" (dark): framework intercepts, product never sees it.
-	(void)hostChannel.send(makeInvoke("theme.set", QByteArrayLiteral("dark")));
+	MPS_IGNORE_RESULT(hostChannel.send(makeInvoke("theme.set", QByteArrayLiteral("dark"))));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -304,7 +305,7 @@ TEST(ClientReservedMethods, ProductInvokeStillReachesHandler)
 	mps::ipc::EnvelopeChannel hostChannel(peer, nullptr);
 	Sink sink(&hostChannel);
 
-	(void)hostChannel.send(makeInvoke("product.ping", QByteArrayLiteral("x")));
+	MPS_IGNORE_RESULT(hostChannel.send(makeInvoke("product.ping", QByteArrayLiteral("x"))));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -359,7 +360,7 @@ TEST(ClientReservedMethods, TabTitleRequestGoesThroughFrameworkChannel)
 	// Host asks the Client to create a view, then the view requests a tab title.
 	auto env = mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_REQ, QDateTime::currentMSecsSinceEpoch(), 0, 7);
 	env->mutable_create_sub_window()->set_title("Tab 7");
-	(void)hostChannel.send(env);
+	MPS_IGNORE_RESULT(hostChannel.send(env));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -432,7 +433,7 @@ TEST(HostReservedMethods, ThemeAndTabTitleAreFrameworkHandledNotUnimplemented)
 	helloMsg->set_max_protocol(1);
 	helloMsg->set_pid(0);
 	helloMsg->set_app_name("reserved-methods-test");
-	(void)clientChannel.send(hello);
+	MPS_IGNORE_RESULT(clientChannel.send(hello));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -440,7 +441,7 @@ TEST(HostReservedMethods, ThemeAndTabTitleAreFrameworkHandledNotUnimplemented)
 		}));
 
 	// Client -> Host "theme.set": handled by the framework signal, answered ok.
-	(void)clientChannel.send(makeInvoke("theme.set", QByteArrayLiteral("dark")));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("theme.set", QByteArrayLiteral("dark"))));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -455,7 +456,7 @@ TEST(HostReservedMethods, ThemeAndTabTitleAreFrameworkHandledNotUnimplemented)
 	EXPECT_FALSE(sink.gotError()) << "theme.set must not surface as an error / unimplemented";
 
 	// Client -> Host "shell.set_tab_title": handled by the framework signal, answered ok.
-	(void)clientChannel.send(makeInvoke("shell.set_tab_title", QByteArrayLiteral("Hello"), 5));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("shell.set_tab_title", QByteArrayLiteral("Hello"), 5)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -472,7 +473,7 @@ TEST(HostReservedMethods, ThemeAndTabTitleAreFrameworkHandledNotUnimplemented)
 	EXPECT_FALSE(sink.gotError()) << "shell.set_tab_title must not surface as an error / unimplemented";
 
 	// Control: an unknown method IS surfaced as unimplemented.
-	(void)clientChannel.send(makeInvoke("product.unknown", {}));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("product.unknown", {})));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -534,14 +535,14 @@ TEST(HostRequestHandler, HandlesUnknownMethodAndRepliesOk)
 	helloMsg->set_max_protocol(1);
 	helloMsg->set_pid(0);
 	helloMsg->set_app_name("host-request-test");
-	(void)clientChannel.send(hello);
+	MPS_IGNORE_RESULT(clientChannel.send(hello));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
 			return session.helloSeen();
 		}));
 
-	(void)clientChannel.send(makeInvoke("volition.request_open", QByteArrayLiteral("C:/x.txt"), 42));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("volition.request_open", QByteArrayLiteral("C:/x.txt"), 42)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -593,14 +594,14 @@ TEST(HostRequestHandler, FalseWithErrorAnswersRpcError)
 	helloMsg->set_max_protocol(1);
 	helloMsg->set_pid(0);
 	helloMsg->set_app_name("host-request-test");
-	(void)clientChannel.send(hello);
+	MPS_IGNORE_RESULT(clientChannel.send(hello));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
 			return session.helloSeen();
 		}));
 
-	(void)clientChannel.send(makeInvoke("volition.request_open", {}, 1));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("volition.request_open", {}, 1)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -655,14 +656,14 @@ TEST(HostRequestHandler, FalseWithEmptyErrorAnswersUnimplemented)
 	helloMsg->set_max_protocol(1);
 	helloMsg->set_pid(0);
 	helloMsg->set_app_name("host-request-test");
-	(void)clientChannel.send(hello);
+	MPS_IGNORE_RESULT(clientChannel.send(hello));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
 			return session.helloSeen();
 		}));
 
-	(void)clientChannel.send(makeInvoke("product.unknown", {}));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("product.unknown", {})));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -708,14 +709,14 @@ TEST(HostRequestHandler, NoHandlerAnswersUnimplemented)
 	helloMsg->set_max_protocol(1);
 	helloMsg->set_pid(0);
 	helloMsg->set_app_name("host-request-test");
-	(void)clientChannel.send(hello);
+	MPS_IGNORE_RESULT(clientChannel.send(hello));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
 			return session.helloSeen();
 		}));
 
-	(void)clientChannel.send(makeInvoke("product.unknown", {}));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("product.unknown", {})));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -767,15 +768,15 @@ TEST(HostRequestHandler, FrameworkMethodsNotPassedToHandler)
 	helloMsg->set_max_protocol(1);
 	helloMsg->set_pid(0);
 	helloMsg->set_app_name("host-request-test");
-	(void)clientChannel.send(hello);
+	MPS_IGNORE_RESULT(clientChannel.send(hello));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
 			return session.helloSeen();
 		}));
 
-	(void)clientChannel.send(makeInvoke("theme.set", QByteArrayLiteral("dark")));
-	(void)clientChannel.send(makeInvoke("shell.set_tab_title", QByteArrayLiteral("Hi"), 9));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("theme.set", QByteArrayLiteral("dark"))));
+	MPS_IGNORE_RESULT(clientChannel.send(makeInvoke("shell.set_tab_title", QByteArrayLiteral("Hi"), 9)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{

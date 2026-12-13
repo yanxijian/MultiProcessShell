@@ -10,6 +10,7 @@
 #include "content_view.hpp"
 #include "envelope_builder.hpp"
 #include "envelope_channel.hpp"
+#include "mps_util.hpp"
 #include "theme_scheme.hpp"
 
 #include <QApplication>
@@ -205,7 +206,7 @@ TEST(QueryClose, DenyKeepsTabAndViewAlive)
 	mps::ipc::EnvelopeChannel hostChannel(peer, nullptr);
 	Sink sink(&hostChannel);
 
-	(void)hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9")));
+	MPS_IGNORE_RESULT(hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9"))));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -214,7 +215,7 @@ TEST(QueryClose, DenyKeepsTabAndViewAlive)
 	ASSERT_NE(view, nullptr);
 
 	view->nextDecision = mps::client::CloseDecision::Deny;
-	(void)hostChannel.send(makeQueryClose(9));
+	MPS_IGNORE_RESULT(hostChannel.send(makeQueryClose(9)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -256,7 +257,7 @@ TEST(QueryClose, AllowClosesTabAndView)
 	mps::ipc::EnvelopeChannel hostChannel(peer, nullptr);
 	Sink sink(&hostChannel);
 
-	(void)hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9")));
+	MPS_IGNORE_RESULT(hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9"))));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -265,7 +266,7 @@ TEST(QueryClose, AllowClosesTabAndView)
 	ASSERT_NE(view, nullptr);
 
 	view->nextDecision = mps::client::CloseDecision::Allow;
-	(void)hostChannel.send(makeQueryClose(9));
+	MPS_IGNORE_RESULT(hostChannel.send(makeQueryClose(9)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -312,7 +313,7 @@ TEST(QueryClose, UnknownTabDoesNotConsultActiveView)
 	Sink sink(&hostChannel);
 
 	// One live, active view that would Deny its own close.
-	(void)hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9")));
+	MPS_IGNORE_RESULT(hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9"))));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -323,7 +324,7 @@ TEST(QueryClose, UnknownTabDoesNotConsultActiveView)
 
 	// QueryClose for an unknown tab must NOT consult the active view: the
 	// unknown tab answers Allow, and the active view is never asked.
-	(void)hostChannel.send(makeQueryClose(42));
+	MPS_IGNORE_RESULT(hostChannel.send(makeQueryClose(42)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -334,7 +335,7 @@ TEST(QueryClose, UnknownTabDoesNotConsultActiveView)
 	EXPECT_EQ(CloseStubView::destructions.load(), 0);
 
 	// Control: closing the view's real tab still consults it.
-	(void)hostChannel.send(makeQueryClose(9));
+	MPS_IGNORE_RESULT(hostChannel.send(makeQueryClose(9)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -372,7 +373,7 @@ TEST(QueryClose, ReentrantQueryCloseDoesNotReenterProduct)
 	mps::ipc::EnvelopeChannel hostChannel(peer, nullptr);
 	Sink sink(&hostChannel);
 
-	(void)hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9")));
+	MPS_IGNORE_RESULT(hostChannel.send(makeCreateSubWindow(9, QStringLiteral("Tab 9"))));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{
@@ -388,9 +389,9 @@ TEST(QueryClose, ReentrantQueryCloseDoesNotReenterProduct)
 	QTimer::singleShot(100,
 					   [&hostChannel]()
 					   {
-						   (void)hostChannel.send(makeQueryClose(9));
+						   MPS_IGNORE_RESULT(hostChannel.send(makeQueryClose(9)));
 					   });
-	(void)hostChannel.send(makeQueryClose(9));
+	MPS_IGNORE_RESULT(hostChannel.send(makeQueryClose(9)));
 
 	ASSERT_TRUE(waitUntil(
 		[&]
@@ -438,7 +439,7 @@ TEST(QueryClose, UnknownTabDefaultsToAllowWithoutCrashing)
 	mps::ipc::EnvelopeChannel hostChannel(peer, nullptr);
 	Sink sink(&hostChannel);
 
-	(void)hostChannel.send(makeQueryClose(42));
+	MPS_IGNORE_RESULT(hostChannel.send(makeQueryClose(42)));
 	ASSERT_TRUE(waitUntil(
 		[&]
 		{

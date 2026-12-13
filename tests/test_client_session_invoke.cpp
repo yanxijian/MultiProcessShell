@@ -1,5 +1,6 @@
 ﻿#include "client_session.hpp"
 #include "envelope_builder.hpp"
+#include "mps_util.hpp"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -187,7 +188,7 @@ TEST(ClientSessionState, DeadSessionIgnoresHelloAndOtherEnvelopes)
 	bad->set_max_protocol(1);
 	bad->set_app_name("bad");
 	bad->set_auth_token("wrong-token");
-	(void)clientChannel.send(badHello);
+	MPS_IGNORE_RESULT(clientChannel.send(badHello));
 
 	QEventLoop deadLoop;
 	QTimer::singleShot(300, &deadLoop, &QEventLoop::quit);
@@ -205,14 +206,14 @@ TEST(ClientSessionState, DeadSessionIgnoresHelloAndOtherEnvelopes)
 	hello->set_max_protocol(1);
 	hello->set_app_name("reviver");
 	hello->set_pid(0);
-	(void)clientChannel.send(goodHello);
+	MPS_IGNORE_RESULT(clientChannel.send(goodHello));
 
 	auto windowAdded =
 		mps::ipc::makeEnvelope(1, mps::ipc::newCorrelationId(), shell::ipc::v1::DIR_EVT, QDateTime::currentMSecsSinceEpoch());
 	windowAdded->mutable_main_window_added()->set_wid(12345);
 	windowAdded->mutable_main_window_added()->set_pid(0);
 	windowAdded->mutable_main_window_added()->set_visible(true);
-	(void)clientChannel.send(windowAdded);
+	MPS_IGNORE_RESULT(clientChannel.send(windowAdded));
 
 	QEventLoop settle;
 	QTimer::singleShot(300, &settle, &QEventLoop::quit);
