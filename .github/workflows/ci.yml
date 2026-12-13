@@ -206,7 +206,7 @@ jobs:
         run: |
           where cl
           where ninja
-          python scripts\build_repo.py --test -D MPS_DEV_EMBED_QTE=ON -D MPS_DEV_EMBED_QFR=ON -D MPS_INSTALL=OFF -D MPS_PROTOBUF_PREFIX=%RUNNER_TEMP%/protobuf-prefix -D MPS_ABSEIL_PIN_PREFIX=%GITHUB_WORKSPACE%/AbseilPin/prefix/20260107.1
+          python scripts\build_repo.py --test -D MPS_DEV_EMBED_QTE=ON -D MPS_DEV_EMBED_QFR=ON -D MPS_INSTALL=OFF -D MPS_PROTOBUF_PREFIX=%RUNNER_TEMP%/protobuf-prefix -D MPS_ABSEIL_PIN_PREFIX=%GITHUB_WORKSPACE%/AbseilPin/prefix/20260107.1 -D MPS_STRICT_WARNINGS=ON
       - name: Verify single pin abseil beside demos
         working-directory: MultiProcessShell
         shell: pwsh
