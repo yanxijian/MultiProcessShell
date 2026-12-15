@@ -22,7 +22,7 @@ set(MPS_PROTO_GEN_H "${MPS_PROTO_GEN_SUBDIR}/ipc.pb.h")
 find_program(MPS_PYTHON_EXECUTABLE NAMES python python3 REQUIRED)
 
 set(_mps_protoc_stage_commands)
-if(WIN32 AND MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
+if(WIN32 AND MPS_USE_ABSEIL_PIN AND MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
   set(_mps_pin_absl_dll "${MPS_ABSEIL_PIN_PREFIX}/bin/abseil_dll.dll")
   if(EXISTS "${_mps_pin_absl_dll}")
     list(APPEND _mps_protoc_stage_commands

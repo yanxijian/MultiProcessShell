@@ -36,7 +36,7 @@ function(mps_fetch_protobuf)
     "Prebuilt protobuf install prefix. Empty = fetch protobuf v35.1 from source")
 
   # Sibling default when unset: prefer pdfium-aligned pin if built.
-  if(NOT MPS_ABSEIL_PIN_PREFIX OR MPS_ABSEIL_PIN_PREFIX STREQUAL "")
+  if(MPS_USE_ABSEIL_PIN AND (NOT MPS_ABSEIL_PIN_PREFIX OR MPS_ABSEIL_PIN_PREFIX STREQUAL ""))
     if(DEFINED MPS_ROOT AND NOT MPS_ROOT STREQUAL "")
       set(_mps_pin_root "${MPS_ROOT}")
     else()
@@ -51,7 +51,7 @@ function(mps_fetch_protobuf)
     endif()
   endif()
 
-  if(MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
+  if(MPS_USE_ABSEIL_PIN AND MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
     list(PREPEND CMAKE_PREFIX_PATH "${MPS_ABSEIL_PIN_PREFIX}")
     set(CMAKE_PREFIX_PATH "${CMAKE_PREFIX_PATH}" PARENT_SCOPE)
     # Force absl_DIR to the AbseilPin prefix ahead of any cached absl_DIR.
@@ -120,7 +120,7 @@ function(mps_fetch_protobuf)
 
   # Pin abseil is not built into _deps; stage next to build/bin so demos and the
   # protoc PATH prefix can load it (ambient PATH may contain a foreign abseil_dll).
-  if(WIN32 AND MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
+  if(WIN32 AND MPS_USE_ABSEIL_PIN AND MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
     set(_mps_pin_absl_dll "${MPS_ABSEIL_PIN_PREFIX}/bin/abseil_dll.dll")
     if(EXISTS "${_mps_pin_absl_dll}")
       file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -190,7 +190,7 @@ function(mps_copy_protobuf_runtime dest_target)
     endforeach()
   endif()
   # AbseilPin may not expose a CMake target in this scope; copy the pin DLL by path.
-  if(MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
+  if(MPS_USE_ABSEIL_PIN AND MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
     set(_mps_pin_absl_dll "${MPS_ABSEIL_PIN_PREFIX}/bin/abseil_dll.dll")
     if(EXISTS "${_mps_pin_absl_dll}")
       add_custom_command(TARGET ${dest_target} POST_BUILD

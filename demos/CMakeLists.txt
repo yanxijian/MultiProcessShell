@@ -97,7 +97,7 @@ if(WIN32 AND MPS_BUILD_SHARED)
       endif()
     endforeach()
     # AbseilPin often has no CMake target in this scope — copy DLL by install path.
-    if(MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
+    if(MPS_USE_ABSEIL_PIN AND MPS_ABSEIL_PIN_PREFIX AND NOT MPS_ABSEIL_PIN_PREFIX STREQUAL "")
       set(_mps_pin_absl_dll "${MPS_ABSEIL_PIN_PREFIX}/bin/abseil_dll.dll")
       if(EXISTS "${_mps_pin_absl_dll}")
         list(APPEND _mps_demo_dll_copy_cmds
